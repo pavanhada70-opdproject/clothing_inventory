@@ -117,6 +117,7 @@
         .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
         .grid-2 > .card, .grid-dash > .card { margin-bottom: 0; }
         .grid-dash { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+        .grid-dash > * { min-width: 0; }
         .tab-panel > .grid-2 { margin-bottom: 1rem; }
         .grid-pos { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1rem; }
         @media (max-width: 1000px) { .grid-dash { grid-template-columns: 1fr; } }
@@ -322,7 +323,31 @@
         #receiptArea .r-sign { text-align: right; margin-top: 9mm; font-size: 8.5px; }
         #receiptArea .r-foot { text-align: center; margin-top: 4px; font-size: 8.5px; }
 
+        /* Udhaar khata */
+        .age { display: inline-block; font-size: .72rem; font-weight: 700; padding: .12rem .5rem; border-radius: 99px; white-space: nowrap; }
+        .age.a0 { background: color-mix(in srgb, var(--ok) 13%, transparent); color: var(--ok); }
+        .age.a1 { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); }
+        .age.a2 { background: color-mix(in srgb, var(--bad) 13%, transparent); color: var(--bad); }
+        .ud-row.sel td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+        .ud-age-sm { display: none; }
+        @media (max-width: 760px) { .ud-age-sm { display: inline; } .ud-actions .btn-sm { padding: .3rem .5rem; } .ledger .muted { display: none; } }
+        .ud-actions { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
+        .ledger td.num, .ledger th.num { text-align: right; white-space: nowrap; }
+        .ledger .plus { color: var(--bad); font-weight: 600; }
+        .ledger .minus { color: var(--ok); font-weight: 600; }
+        #stmtArea { position: absolute; left: 0; top: 0; width: 48mm; padding: 0 0 3mm; font-size: 9px; line-height: 1.3; background: #fff; color: #000; font-family: Arial, Helvetica, sans-serif; }
+        #stmtArea h4 { text-align: center; font-size: 12px; margin: 0; }
+        #stmtArea p { margin: 0; }
+        #stmtArea .c { text-align: center; }
+        #stmtArea table { width: 100%; border-collapse: collapse; margin: 4px 0; }
+        #stmtArea th, #stmtArea td { font-size: 8.5px; padding: 1px 0; text-align: left; vertical-align: top; }
+        #stmtArea th { border-bottom: 1px solid #000; }
+        #stmtArea .n { text-align: right; }
+        #stmtArea .tot { border-top: 1px dashed #000; margin-top: 3px; padding-top: 3px; font-weight: bold; display: flex; justify-content: space-between; font-size: 10px; }
+
         @media print {
+            body.print-stmt > *:not(#stmtArea) { display: none !important; }
+            body.print-stmt #stmtArea, body.print-stmt #stmtArea * { visibility: visible; color: #000 !important; }
             body * { visibility: hidden; }
             #receiptArea, #receiptArea * { visibility: visible; color: #000 !important; }
             body.print-receipt { background: #fff !important; }
@@ -402,6 +427,7 @@
                 <button type="button" class="nav-btn" id="btn-purchases" onclick="openView('purchases')"><svg class="ico"><use href="#i-truck"/></svg><span>Purchases</span></button>
                 <button type="button" class="nav-btn" id="btn-movements" onclick="openView('movements')"><svg class="ico"><use href="#i-history"/></svg><span>Stock Log</span></button>
                 <div class="nav-label">Money</div>
+                <button type="button" class="nav-btn" id="btn-udhaar" onclick="openView('udhaar')"><svg class="ico"><use href="#i-book"/></svg><span>Udhaar</span></button>
                 <button type="button" class="nav-btn" id="btn-expenses" onclick="openView('expenses')"><svg class="ico"><use href="#i-wallet"/></svg><span>Expenses</span></button>
                 <div class="nav-label">Settings</div>
                 <button type="button" class="nav-btn" id="btn-backup" onclick="openView('backup')"><svg class="ico"><use href="#i-db"/></svg><span>Backup</span></button>
@@ -452,7 +478,7 @@
                     <div class="metric-value" id="dashExpMonth">₹0</div>
                     <div class="metric-sub" id="dashExpSub">0 entries</div>
                 </div>
-                <div class="metric-card red clickable" onclick="openView('customers')">
+                <div class="metric-card red clickable" onclick="openView('udhaar')">
                     <div class="metric-top"><span class="metric-title">Udhaar outstanding</span><span class="metric-icon i-red"><svg class="ico"><use href="#i-book"/></svg></span></div>
                     <div class="metric-value" id="dashUdhaar">₹0</div>
                     <div class="metric-sub" id="dashUdhaarSub">0 customers owe money</div>
@@ -811,6 +837,86 @@
             <div class="card" id="custDetail" style="display:none;"></div>
         </section>
 
+        <!-- ================= UDHAAR KHATA ================= -->
+        <section id="view-udhaar" class="tab-panel">
+            <div class="grid-5">
+                <div class="metric-card red">
+                    <div class="metric-top"><span class="metric-title">Total udhaar due</span><span class="metric-icon i-red"><svg class="ico"><use href="#i-book"/></svg></span></div>
+                    <div class="metric-value" id="udTotal">₹0</div>
+                    <div class="metric-sub" id="udTotalSub">0 customers owe money</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-top"><span class="metric-title">Pending 30+ days</span><span class="metric-icon i-red"><svg class="ico"><use href="#i-history"/></svg></span></div>
+                    <div class="metric-value" id="udOld">₹0</div>
+                    <div class="metric-sub" id="udOldSub">0 customers</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-top"><span class="metric-title">Collected today</span><span class="metric-icon i-green"><svg class="ico"><use href="#i-rupee"/></svg></span></div>
+                    <div class="metric-value" id="udToday">₹0</div>
+                    <div class="metric-sub" id="udTodaySub">0 payments</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-top"><span class="metric-title">Collected this month</span><span class="metric-icon i-green"><svg class="ico"><use href="#i-trend"/></svg></span></div>
+                    <div class="metric-value" id="udMonthIn">₹0</div>
+                    <div class="metric-sub" id="udMonthInSub">0 payments</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-top"><span class="metric-title">Udhaar given this month</span><span class="metric-icon i-orange"><svg class="ico"><use href="#i-receipt"/></svg></span></div>
+                    <div class="metric-value" id="udMonthOut">₹0</div>
+                    <div class="metric-sub" id="udMonthOutSub">0 bills</div>
+                </div>
+            </div>
+
+            <div class="grid-dash">
+                <div>
+                    <div class="card">
+                        <div class="card-head">
+                            <div><h3>Udhaar khata</h3><p>Who owes money, since when, and when they last paid.</p></div>
+                            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                                <select id="udSort" onchange="renderUdhaar()" style="width:auto;">
+                                    <option value="due">Highest due first</option>
+                                    <option value="old">Oldest pending first</option>
+                                    <option value="name">Name A-Z</option>
+                                </select>
+                                <label style="display:flex; gap:4px; align-items:center; margin:0; white-space:nowrap;"><input type="checkbox" id="udShowAll" onchange="renderUdhaar()"> Show cleared</label>
+                                <input type="text" id="udFilter" oninput="renderUdhaar()" placeholder="Search name or mobile" style="width: 170px;">
+                                <button type="button" class="btn btn-light btn-sm" onclick="exportUdhaarCSV()"><svg class="ico"><use href="#i-download"/></svg>CSV</button>
+                            </div>
+                        </div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead><tr><th>Customer</th><th class="num">Due</th><th class="hide-sm">Pending since</th><th class="hide-sm">Last payment</th><th style="text-align:right;"></th></tr></thead>
+                                <tbody id="udTable"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="card" id="udLedger" style="display:none;"></div>
+                </div>
+                <div>
+                    <form class="card" onsubmit="receiveUdhaarPay(event)" id="udPayForm">
+                        <div class="card-head"><div><h3>Receive udhaar payment</h3><p>Pick the customer, enter what they paid.</p></div></div>
+                        <label>Customer *</label>
+                        <select id="udCust" required onchange="udPickCustomer()" style="margin-bottom:.4rem;"></select>
+                        <p class="muted" id="udCustDue" style="margin-bottom:.8rem;">&nbsp;</p>
+                        <label>Amount (₹) *</label>
+                        <input type="number" id="udPayAmt" required min="1" step="0.01" placeholder="0" inputmode="decimal" style="margin-bottom:.8rem;">
+                        <label>Paid by</label>
+                        <div class="pay-modes" style="grid-template-columns: repeat(2, 1fr); margin-top:0;" id="udPayModes">
+                            <button type="button" class="pay-mode active" data-mode="Cash" onclick="setUdPay('Cash')">💵 Cash</button>
+                            <button type="button" class="pay-mode" data-mode="UPI" onclick="setUdPay('UPI')">📱 UPI</button>
+                        </div>
+                        <label>Note</label>
+                        <input type="text" id="udPayNote" placeholder="e.g. part payment" maxlength="200" style="margin-bottom:1rem;">
+                        <button type="submit" class="btn btn-emerald" style="width:100%; padding:11px;" id="udPayBtn"><svg class="ico"><use href="#i-plus"/></svg>Save payment</button>
+                    </form>
+                    <div class="card">
+                        <div class="card-head"><div><h3>Recent collections</h3><p>Last 20 udhaar payments received</p></div></div>
+                        <ul class="list" id="udRecent"></ul>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- ================= EXPENSES ================= -->
         <section id="view-expenses" class="tab-panel">
             <div class="grid-5">
@@ -976,6 +1082,9 @@
     </div>
 
     <datalist id="brandList"></datalist>
+
+    <!-- Hidden udhaar statement slip (58 mm roll) -->
+    <div id="stmtArea" style="display:none;"></div>
 
     <!-- Hidden thermal bill slip (58 mm roll), laid out like the shop's paper bill book -->
     <div id="receiptArea" style="display:none;">
@@ -1256,7 +1365,7 @@
                     refreshActiveView();
                 })
                 .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, async () => {
-                    await Promise.all([loadSales(), loadCustomers()]);
+                    await Promise.all([loadSales(), loadCustomers(), activeView === 'udhaar' ? loadUdhaar() : null]);
                     refreshActiveView();
                 })
                 .subscribe(status => {
@@ -1280,12 +1389,13 @@
             if (activeView === 'movements') renderMovements();
             if (activeView === 'staff') renderStaff();
             if (activeView === 'expenses') renderExpenses();
+            if (activeView === 'udhaar') renderUdhaar();
         }
 
         // Tab Navigation
         async function openView(name) {
             activeView = name;
-            const tabs = ['dash', 'pos', 'inventory', 'purchases', 'customers', 'history', 'movements', 'expenses', 'backup', 'staff'];
+            const tabs = ['dash', 'pos', 'inventory', 'purchases', 'customers', 'udhaar', 'history', 'movements', 'expenses', 'backup', 'staff'];
             tabs.forEach(t => {
                 const el = document.getElementById('view-' + t);
                 const btn = document.getElementById('btn-' + t);
@@ -1307,6 +1417,7 @@
             if (name === 'customers') await loadCustomers();
             if (name === 'staff') await loadStaff();
             if (name === 'expenses') await loadExpenses();
+            if (name === 'udhaar') await Promise.all([loadCustomers(), loadUdhaar()]);
             refreshActiveView();
         }
 
@@ -1322,6 +1433,7 @@
             customers: 'Customers saved at billing, with udhaar balances.',
             history: 'Every completed bill, newest first.',
             movements: 'Every stock change, with who made it.',
+            udhaar: 'Credit given on bills and payments received, customer by customer.',
             expenses: 'Record what the shop spends. Totals show on the dashboard.',
             backup: 'Download your data or import stock from a spreadsheet.',
             staff: 'Who can sign in to this store.'
@@ -1675,8 +1787,8 @@
         }
 
         async function settleDues(id) {
-            await openView('customers');
-            openCustomer(id);
+            await openView('udhaar');
+            openLedger(id);
         }
 
         function addToCart(id) {
@@ -2706,6 +2818,255 @@
             const msg = `Namaste ${c.name}, your pending amount at ${SHOP.name} is ₹${c.due}. Please pay at your convenience. Thank you!`;
             window.open(`https://wa.me/91${c.phone.slice(-10)}?text=${encodeURIComponent(msg)}`, '_blank');
         }
+
+        // ================= UDHAAR KHATA =================
+        // Every bill that left udhaar, and every udhaar payment, for all customers
+        let udBills = [], udPays = [], udPay = 'Cash', udOpen = null;
+
+        async function loadUdhaar() {
+            const [{ data: b, error: e1 }, { data: p, error: e2 }] = await Promise.all([
+                db.from('sales').select('id, bill_no, created_at, customer_id, total, udhaar').gt('udhaar', 0).order('created_at').limit(5000),
+                db.from('udhaar_payments').select('*').order('created_at').limit(5000)
+            ]);
+            if (e1 || e2) { fail(e1 || e2, 'Loading udhaar'); return; }
+            udBills = b.map(x => ({ ...x, udhaar: Number(x.udhaar), total: Number(x.total) }));
+            udPays = p.map(x => ({ ...x, amount: Number(x.amount) }));
+        }
+
+        // Payments clear the oldest udhaar first; the first bill not fully cleared is "pending since"
+        function udhaarInfo(c) {
+            const bills = udBills.filter(b => b.customer_id === c.id);
+            const pays = udPays.filter(p => p.customer_id === c.id);
+            let paid = pays.reduce((s, p) => s + p.amount, 0);
+            let since = null;
+            for (const b of bills) {
+                if (paid >= b.udhaar) { paid -= b.udhaar; continue; }
+                since = b.created_at; break;
+            }
+            const last = pays.length ? pays[pays.length - 1] : null;
+            return { since: c.due > 0 ? since : null, last, bills, pays };
+        }
+
+        function ageBadge(since) {
+            if (!since) return '<span class="muted">—</span>';
+            const d = daysSince(since);
+            const cls = d > 60 ? 'a2' : d > 30 ? 'a1' : 'a0';
+            return `<span class="age ${cls}">${d === 0 ? 'Today' : plural(d, 'day', 'days')}</span> <span class="muted hide-sm" style="font-size:.75rem;">${day(since)}</span>`;
+        }
+
+        function renderUdhaar() {
+            const owing = customers.filter(c => c.due > 0);
+            const info = new Map(customers.map(c => [c.id, udhaarInfo(c)]));
+            const total = owing.reduce((s, c) => s + c.due, 0);
+            const old = owing.filter(c => daysSince(info.get(c.id).since) > 30);
+            const today = ymd(new Date()), month = today.slice(0, 7);
+            const paysToday = udPays.filter(p => ymd(p.created_at) === today);
+            const paysMonth = udPays.filter(p => monthKey(p.created_at) === month);
+            const billsMonth = udBills.filter(b => monthKey(b.created_at) === month);
+            const sum = (a, k) => a.reduce((s, x) => s + x[k], 0);
+            const set = (id, v) => { document.getElementById(id).innerText = v; };
+            set('udTotal', inr(total)); set('udTotalSub', `${plural(owing.length, 'customer owes', 'customers owe')} money`);
+            set('udOld', inr(old.reduce((s, c) => s + c.due, 0))); set('udOldSub', plural(old.length, 'customer', 'customers'));
+            set('udToday', inr(sum(paysToday, 'amount'))); set('udTodaySub', plural(paysToday.length, 'payment', 'payments'));
+            set('udMonthIn', inr(sum(paysMonth, 'amount'))); set('udMonthInSub', plural(paysMonth.length, 'payment', 'payments'));
+            set('udMonthOut', inr(sum(billsMonth, 'udhaar'))); set('udMonthOutSub', plural(billsMonth.length, 'bill', 'bills'));
+
+            // Table
+            const q = (document.getElementById('udFilter').value || '').toLowerCase().trim();
+            const all = document.getElementById('udShowAll').checked;
+            const sort = document.getElementById('udSort').value;
+            let rows = customers.filter(c => (all ? (c.due > 0 || info.get(c.id).bills.length) : c.due > 0)
+                && [c.name, c.phone].some(v => (v || '').toLowerCase().includes(q)));
+            const t = c => info.get(c.id).since ? new Date(info.get(c.id).since).getTime() : Infinity;
+            rows.sort(sort === 'name' ? (a, b) => a.name.localeCompare(b.name) : sort === 'old' ? (a, b) => t(a) - t(b) : (a, b) => b.due - a.due);
+            const tbody = document.getElementById('udTable');
+            tbody.innerHTML = rows.length ? rows.slice(0, 500).map(c => {
+                const i = info.get(c.id);
+                return `<tr class="ud-row${udOpen === c.id ? ' sel' : ''}">
+                    <td><b>${esc(c.name)}</b><br><span class="muted" style="font-size:.78rem;">${esc(c.phone || '')}</span>${i.since ? `<span class="ud-age-sm"><br>${ageBadge(i.since)}</span>` : ''}</td>
+                    <td class="num" style="font-weight:700; color:${c.due > 0 ? 'var(--bad)' : 'var(--ok)'};">${c.due > 0 ? inr(c.due) : c.due < 0 ? 'Credit ' + inr(-c.due) : 'Cleared'}</td>
+                    <td class="hide-sm">${ageBadge(i.since)}</td>
+                    <td class="hide-sm">${i.last ? `${inr(i.last.amount)} <span class="muted" style="font-size:.75rem;">${day(i.last.created_at)}</span>` : '<span class="muted">Never</span>'}</td>
+                    <td><div class="ud-actions">
+                        ${c.due > 0 ? `<button type="button" class="btn btn-sm btn-emerald" onclick="udStartPay(${c.id})">Receive</button>` : ''}
+                        ${c.due > 0 && c.phone ? `<button type="button" class="btn btn-sm btn-light" onclick="remindUdhaar(${c.id})" title="WhatsApp reminder">Remind</button>` : ''}
+                        <button type="button" class="btn btn-sm btn-light" onclick="openLedger(${c.id})">Khata</button>
+                    </div></td>
+                </tr>`;
+            }).join('') : `<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:20px;">${owing.length || q ? 'No customers found' : 'No udhaar pending. Everyone has paid.'}</td></tr>`;
+
+            // Customer picker on the payment form keeps its choice
+            const sel = document.getElementById('udCust');
+            const keep = sel.value;
+            sel.innerHTML = '<option value="">Select customer…</option>' + [...owing].sort((a, b) => a.name.localeCompare(b.name))
+                .map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(c.phone || '')} · ${inr(c.due)}</option>`).join('');
+            if (owing.some(c => String(c.id) === keep)) sel.value = keep;
+            udPickCustomer(false);
+
+            // Recent collections
+            const names = new Map(customers.map(c => [c.id, c.name]));
+            const recent = udPays.slice(-20).reverse();
+            document.getElementById('udRecent').innerHTML = recent.length ? recent.map(p => `<li><b>${esc(names.get(p.customer_id) || 'Customer')}</b><span>${inr(p.amount)} · ${esc(p.mode)}<br>${when(p.created_at)}${p.note ? ' · ' + esc(p.note) : ''}</span></li>`).join('') : '<li class="muted">No payments yet</li>';
+
+            if (udOpen != null) renderLedger();
+        }
+
+        function setUdPay(mode) {
+            udPay = mode;
+            document.querySelectorAll('#udPayModes .pay-mode').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+        }
+
+        function udPickCustomer(fillAmount = true) {
+            const c = customers.find(x => String(x.id) === document.getElementById('udCust').value);
+            document.getElementById('udCustDue').innerHTML = c ? `Due: <b style="color:var(--bad);">${inr(c.due)}</b>` : '&nbsp;';
+            const amt = document.getElementById('udPayAmt');
+            amt.max = c ? c.due : '';
+            if (fillAmount) amt.value = c ? c.due : '';
+        }
+
+        function udStartPay(id) {
+            document.getElementById('udCust').value = String(id);
+            udPickCustomer();
+            const f = document.getElementById('udPayForm');
+            f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            setTimeout(() => document.getElementById('udPayAmt').select(), 300);
+        }
+
+        async function receiveUdhaarPay(e) {
+            e.preventDefault();
+            const id = Number(document.getElementById('udCust').value);
+            const c = customers.find(x => x.id === id);
+            const amount = Math.round(parseFloat(document.getElementById('udPayAmt').value) * 100) / 100;
+            if (!c) { toast('Pick a customer first.'); return; }
+            if (!(amount > 0)) { toast('Enter the amount received.'); return; }
+            if (amount > c.due) { toast(`${c.name} owes only ${inr(c.due)}.`, 3500); return; }
+            const btn = document.getElementById('udPayBtn');
+            btn.disabled = true;
+            const { error } = await db.from('udhaar_payments').insert({
+                customer_id: id, amount, mode: udPay,
+                note: document.getElementById('udPayNote').value.trim() || null
+            });
+            btn.disabled = false;
+            if (error) { fail(error, 'Saving payment'); return; }
+            document.getElementById('udPayNote').value = '';
+            document.getElementById('udCust').value = '';
+            await Promise.all([loadCustomers(), loadUdhaar()]);
+            renderUdhaar();
+            const left = customers.find(x => x.id === id)?.due || 0;
+            toast(`${inr(amount)} received from ${c.name}. ${left > 0 ? 'Still due ' + inr(left) : 'Fully cleared'}`, 3500);
+        }
+
+        // Khata: bills (+) and payments (-) in date order with a running balance
+        function ledgerRows(id) {
+            const { bills, pays } = udhaarInfo(customers.find(x => x.id === id));
+            const rows = [
+                ...bills.map(b => ({ at: b.created_at, what: `Bill ${b.bill_no}`, sub: `Bill total ${inr(b.total)}`, plus: b.udhaar, minus: 0 })),
+                ...pays.map(p => ({ at: p.created_at, what: `Paid · ${p.mode}`, sub: p.note || '', plus: 0, minus: p.amount }))
+            ].sort((a, b) => new Date(a.at) - new Date(b.at));
+            let bal = 0;
+            rows.forEach(r => { bal += r.plus - r.minus; r.bal = bal; });
+            return rows;
+        }
+
+        function openLedger(id) {
+            udOpen = id;
+            renderUdhaar();
+            document.getElementById('udLedger').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function closeLedger() {
+            udOpen = null;
+            document.getElementById('udLedger').style.display = 'none';
+            renderUdhaar();
+        }
+
+        function renderLedger() {
+            const c = customers.find(x => x.id === udOpen);
+            const box = document.getElementById('udLedger');
+            if (!c) { box.style.display = 'none'; return; }
+            const rows = ledgerRows(c.id);
+            box.style.display = 'block';
+            box.innerHTML = `
+                <div class="card-head">
+                    <div><h3>Khata · ${esc(c.name)}</h3><p>${esc(c.phone || '')} · ${plural(rows.length, 'entry', 'entries')}</p></div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                        <b style="color:${c.due > 0 ? 'var(--bad)' : 'var(--ok)'}; margin-right:6px;">${c.due > 0 ? 'Due ' + inr(c.due) : 'Cleared'}</b>
+                        ${c.due > 0 ? `<button type="button" class="btn btn-sm btn-emerald" onclick="udStartPay(${c.id})">Receive</button>` : ''}
+                        ${c.phone ? `<button type="button" class="btn btn-sm btn-light" onclick="shareStatement(${c.id})">WhatsApp khata</button>` : ''}
+                        <button type="button" class="btn btn-sm btn-light" onclick="printStatement(${c.id})">Print</button>
+                        <button type="button" class="btn btn-sm btn-light" onclick="closeLedger()">Close</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="ledger">
+                        <thead><tr><th>Date</th><th>Entry</th><th class="num">Udhaar +</th><th class="num">Paid −</th><th class="num">Balance</th></tr></thead>
+                        <tbody>${rows.length ? rows.map(r => `<tr>
+                            <td style="white-space:nowrap;">${day(r.at)}</td>
+                            <td><b>${esc(r.what)}</b>${r.sub ? `<br><span class="muted" style="font-size:.75rem;">${esc(r.sub)}</span>` : ''}</td>
+                            <td class="num plus">${r.plus ? inr(r.plus) : ''}</td>
+                            <td class="num minus">${r.minus ? inr(r.minus) : ''}</td>
+                            <td class="num"><b>${inr(r.bal)}</b></td>
+                        </tr>`).join('') : '<tr><td colspan="5" style="text-align:center; color:var(--muted); padding:16px;">No udhaar entries</td></tr>'}</tbody>
+                    </table>
+                </div>`;
+        }
+
+        function statementText(c) {
+            const rows = ledgerRows(c.id).slice(-15);
+            let msg = `*${SHOP.name}*\nUdhaar khata: ${c.name}\n\n`;
+            msg += rows.map(r => `${day(r.at)}  ${r.what}  ${r.plus ? '+' + inr(r.plus) : '-' + inr(r.minus)}  = ${inr(r.bal)}`).join('\n');
+            msg += `\n\n*Balance due: ${inr(Math.max(c.due, 0))}*\nThank you!`;
+            return msg;
+        }
+
+        function shareStatement(id) {
+            const c = customers.find(x => x.id === id);
+            if (!c || !c.phone) return;
+            window.open(`https://wa.me/91${c.phone.slice(-10)}?text=${encodeURIComponent(statementText(c))}`, '_blank');
+        }
+
+        // 58 mm thermal slip, same printer as the bills
+        function printStatement(id) {
+            const c = customers.find(x => x.id === id);
+            if (!c) return;
+            const rows = ledgerRows(c.id);
+            const box = document.getElementById('stmtArea');
+            box.innerHTML = `
+                <h4>${esc(SHOP.name)}</h4>
+                <p class="c">${esc(SHOP.address)}</p>
+                <p class="c">Mob. ${esc(SHOP.mobile)}</p>
+                <p class="c" style="margin-top:4px; font-weight:bold; border-top:1px dashed #000; padding-top:3px;">UDHAAR STATEMENT</p>
+                <p>Name: ${esc(c.name)}</p>
+                <p>Mob: ${esc(c.phone || '')}</p>
+                <p>Date: ${day(new Date())}</p>
+                <table>
+                    <thead><tr><th>Date</th><th>Entry</th><th class="n">Amt</th><th class="n">Bal</th></tr></thead>
+                    <tbody>${rows.map(r => `<tr><td>${new Date(r.at).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: '2-digit' })}</td><td>${esc(r.what)}</td><td class="n">${r.plus ? '+' + r.plus : '-' + r.minus}</td><td class="n">${r.bal}</td></tr>`).join('')}</tbody>
+                </table>
+                <div class="tot"><span>Balance due</span><span>${inr(Math.max(c.due, 0))}</span></div>
+                <p class="c" style="margin-top:6px;">Thank you!</p>`;
+            let pageStyle = document.getElementById('receiptPageStyle');
+            if (!pageStyle) { pageStyle = document.createElement('style'); pageStyle.id = 'receiptPageStyle'; document.head.appendChild(pageStyle); }
+            box.style.display = 'block';
+            const slipMm = Math.ceil(box.scrollHeight * 25.4 / 96) + 8;
+            pageStyle.textContent = `@page { size: 58mm ${Math.max(slipMm, 50)}mm; margin: 0; }`;
+            document.body.classList.add('print-stmt');
+            window.print();
+            document.body.classList.remove('print-stmt');
+            box.style.display = 'none';
+            pageStyle.textContent = '';
+        }
+
+        function exportUdhaarCSV() {
+            const rows = customers.filter(c => c.due > 0).sort((a, b) => b.due - a.due);
+            let csv = 'Name,Mobile,Udhaar given,Paid,Due,Pending since,Last payment\n';
+            rows.forEach(c => {
+                const i = udhaarInfo(c);
+                csv += `${csvCell(c.name)},${csvCell(c.phone || '')},${Number(c.udhaar_given)},${Number(c.udhaar_paid)},${c.due},${i.since ? ymd(i.since) : ''},${i.last ? ymd(i.last.created_at) : ''}\n`;
+            });
+            download(`udhaar-${ymd(new Date())}.csv`, '\ufeff' + csv, 'text/csv');
+        }
+
 
         // ================= SALES HISTORY =================
         function renderHistory() {

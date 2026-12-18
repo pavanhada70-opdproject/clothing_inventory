@@ -140,6 +140,7 @@
   function Q(t) { this.t = t; this.f = []; this.ord = []; this.lim = null; this.rng = null; this.op = 'select'; this.one = 0; this.embed = false; this.cnt = false; this.ret = false; }
   Q.prototype.select = function (cols) { if (this.op === 'select') this.embed = /sale_items\(/.test(cols || ''); else this.ret = true; return this; };
   Q.prototype.eq = function (k, v) { this.f.push(r => String(r[k]) === String(v)); return this; };
+  Q.prototype.gt = function (k, v) { this.f.push(r => Number(r[k]) > Number(v)); return this; };
   Q.prototype.in = function (k, vs) { this.f.push(r => vs.map(String).includes(String(r[k]))); return this; };
   Q.prototype.order = function (k, o) { this.ord.push([k, !(o && o.ascending === false), o && o.nullsFirst]); return this; };
   Q.prototype.limit = function (n) { this.lim = n; return this; };
