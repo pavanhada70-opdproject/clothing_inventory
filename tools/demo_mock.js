@@ -2,7 +2,7 @@
 (function () {
   const NOW = Date.now(), DAY = 86400000, iso = t => new Date(t).toISOString();
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[Math.floor(rnd() * a.length)];
-  const T = { items: [], sales: [], sale_items: [], customers: [], udhaar_payments: [], purchases: [], purchase_lines: [], stock_movements: [], expenses: [], staff: [] };
+  const T = { items: [], sales: [], sale_items: [], customers: [], udhaar_payments: [], udhaar_old: [], purchases: [], purchase_lines: [], stock_movements: [], expenses: [], staff: [] };
   const seq = {}; const nextId = t => (seq[t] = (seq[t] || 0) + 1);
   let billSeq = 1000, reason = null;
   const ME = 'demo@shop.demo';
@@ -61,7 +61,7 @@
   }
   function balances() {
     return T.customers.map(c => { const ss = T.sales.filter(s => s.customer_id === c.id);
-      return { id: c.id, name: c.name, phone: c.phone, udhaar_given: ss.reduce((a, s) => a + Number(s.udhaar), 0), udhaar_paid: T.udhaar_payments.filter(p => p.customer_id === c.id).reduce((a, p) => a + Number(p.amount), 0),
+      return { id: c.id, name: c.name, phone: c.phone, udhaar_given: ss.reduce((a, s) => a + Number(s.udhaar), 0) + T.udhaar_old.filter(o => o.customer_id === c.id).reduce((a, o) => a + Number(o.amount), 0), udhaar_paid: T.udhaar_payments.filter(p => p.customer_id === c.id).reduce((a, p) => a + Number(p.amount), 0),
         bills: ss.length, last_visit: ss.reduce((m, s) => !m || s.created_at > m ? s.created_at : m, null) }; });
   }
   function upsertCustomer(name, phone) {
@@ -153,7 +153,7 @@
   Q.prototype.delete = function (o) { this.op = 'delete'; this.cnt = !!(o && o.count); return this; };
   const DEF = { items: () => ({ note: null, reorder_level: 0, stock: 0, last_sold_at: null, last_received_at: iso(Date.now()), created_at: iso(Date.now()), updated_at: iso(Date.now()) }),
     purchases: () => ({ status: 'draft', total_pcs: 0, photo_path: null, by_email: ME, created_at: iso(Date.now()), committed_at: null }), purchase_lines: () => ({ item_id: null, barcode: null }),
-    expenses: () => ({ created_by: 'demo', created_by_email: ME, created_at: iso(Date.now()), note: null }), udhaar_payments: () => ({ by_email: ME, created_at: iso(Date.now()), mode: 'Cash' }),
+    expenses: () => ({ created_by: 'demo', created_by_email: ME, created_at: iso(Date.now()), note: null }), udhaar_payments: () => ({ by_email: ME, created_at: iso(Date.now()), mode: 'Cash' }), udhaar_old: () => ({ by_email: ME, created_at: iso(Date.now()), note: null }),
     staff: () => ({ role: 'staff', added_at: iso(Date.now()) }) };
   Q.prototype.exec = function () {
     try {
@@ -182,11 +182,11 @@
         return { data: this.ret ? clone(rows) : null, error: null };
       }
       if (this.op === 'upsert') {
-        const k = this.conflict; (Array.isArray(this.payload) ? this.payload : [this.payload]).forEach(r => {
-          const ex = T[this.t].find(x => String(x[k]) === String(r[k]));
+        const k = this.conflict, out = []; (Array.isArray(this.payload) ? this.payload : [this.payload]).forEach(r => {
+          const ex = T[this.t].find(x => String(x[k]) === String(r[k])); if (ex) out.push(ex);
           if (ex) { const p = clone(r); if (this.t === 'items' && 'stock' in p) { const s = p.stock; delete p.stock; Object.assign(ex, p); setStock(ex, Number(s)); } else Object.assign(ex, p); }
-          else { const o = Object.assign({}, DEF[this.t] ? DEF[this.t]() : {}, clone(r)); if (this.t !== 'staff') o.id = nextId(this.t); T[this.t].push(o); }
-        }); return { data: null, error: null };
+          else { const o = Object.assign({}, DEF[this.t] ? DEF[this.t]() : {}, clone(r)); if (this.t !== 'staff') o.id = nextId(this.t); T[this.t].push(o); out.push(o); }
+        }); return { data: this.one ? clone(out[0]) : this.ret ? clone(out) : null, error: null };
       }
       if (this.op === 'delete') {
         const before = T[this.t].length; const gone = T[this.t].filter(m);

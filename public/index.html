@@ -893,6 +893,20 @@
                     <div class="card" id="udLedger" style="display:none;"></div>
                 </div>
                 <div>
+                    <form class="card" onsubmit="saveOldUdhaar(event)" id="udOldForm">
+                        <div class="card-head"><div><h3>Add old udhaar</h3><p>For customers who took clothes on credit before this software.</p></div></div>
+                        <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+                            <div><label>Mobile *</label><input type="tel" id="uoPhone" required inputmode="numeric" maxlength="14" placeholder="10-digit mobile" list="uoPhoneList" oninput="uoFillName()"></div>
+                            <div><label>Name *</label><input type="text" id="uoName" required maxlength="80" placeholder="Customer name"></div>
+                            <div><label>Amount due (₹) *</label><input type="number" id="uoAmt" required min="1" step="0.01" placeholder="0" inputmode="decimal"></div>
+                            <div><label>Date given</label><input type="date" id="uoDate"></div>
+                        </div>
+                        <datalist id="uoPhoneList"></datalist>
+                        <p class="muted" id="uoHint" style="margin:.2rem 0 .5rem;">&nbsp;</p>
+                        <label>Note</label>
+                        <input type="text" id="uoNote" placeholder="e.g. from old khata book, 2 shirts" maxlength="200" style="margin-bottom:1rem;">
+                        <button type="submit" class="btn btn-indigo" style="width:100%; padding:11px;" id="uoBtn"><svg class="ico"><use href="#i-plus"/></svg>Add to udhaar</button>
+                    </form>
                     <form class="card" onsubmit="receiveUdhaarPay(event)" id="udPayForm">
                         <div class="card-head"><div><h3>Receive udhaar payment</h3><p>Pick the customer, enter what they paid.</p></div></div>
                         <label>Customer *</label>
@@ -2821,7 +2835,7 @@
 
         // ================= UDHAAR KHATA =================
         // Every bill that left udhaar, and every udhaar payment, for all customers
-        let udBills = [], udPays = [], udPay = 'Cash', udOpen = null;
+        let udBills = [], udPays = [], udOld = [], udOldMissing = false, udPay = 'Cash', udOpen = null;
 
         async function loadUdhaar() {
             const [{ data: b, error: e1 }, { data: p, error: e2 }] = await Promise.all([
@@ -2831,11 +2845,23 @@
             if (e1 || e2) { fail(e1 || e2, 'Loading udhaar'); return; }
             udBills = b.map(x => ({ ...x, udhaar: Number(x.udhaar), total: Number(x.total) }));
             udPays = p.map(x => ({ ...x, amount: Number(x.amount) }));
+            // Old udhaar (from before the software). Table comes from 0007_old_udhaar.sql
+            const { data: o, error: e3 } = await db.from('udhaar_old').select('*').order('given_on').order('id').limit(5000);
+            if (e3) {
+                udOld = [];
+                if (/udhaar_old/.test(e3.message || '') && /(exist|schema cache)/i.test(e3.message || '')) { udOldMissing = true; return; }
+                fail(e3, 'Loading old udhaar'); return;
+            }
+            udOldMissing = false;
+            udOld = o.map(x => ({ ...x, amount: Number(x.amount) }));
         }
 
         // Payments clear the oldest udhaar first; the first bill not fully cleared is "pending since"
         function udhaarInfo(c) {
-            const bills = udBills.filter(b => b.customer_id === c.id);
+            const bills = [
+                ...udOld.filter(o => o.customer_id === c.id).map(o => ({ old: true, id: o.id, created_at: o.given_on + 'T00:00:00', udhaar: o.amount, note: o.note })),
+                ...udBills.filter(b => b.customer_id === c.id)
+            ].sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
             const pays = udPays.filter(p => p.customer_id === c.id);
             let paid = pays.reduce((s, p) => s + p.amount, 0);
             let since = null;
@@ -2903,6 +2929,11 @@
             if (owing.some(c => String(c.id) === keep)) sel.value = keep;
             udPickCustomer(false);
 
+            document.getElementById('uoPhoneList').innerHTML = customers.filter(c => c.phone).map(c => `<option value="${esc(c.phone)}">${esc(c.name)}</option>`).join('');
+            const uoDate = document.getElementById('uoDate');
+            if (!uoDate.value) uoDate.value = today;
+            uoDate.max = today;
+
             // Recent collections
             const names = new Map(customers.map(c => [c.id, c.name]));
             const recent = udPays.slice(-20).reverse();
@@ -2956,11 +2987,67 @@
             toast(`${inr(amount)} received from ${c.name}. ${left > 0 ? 'Still due ' + inr(left) : 'Fully cleared'}`, 3500);
         }
 
+
+        const uoDigits = () => document.getElementById('uoPhone').value.replace(/[^0-9]/g, '');
+        function uoFillName() {
+            const c = customers.find(x => (x.phone || '') === uoDigits());
+            const hint = document.getElementById('uoHint');
+            if (c) {
+                document.getElementById('uoName').value = c.name;
+                hint.innerHTML = `Existing customer${c.due > 0 ? ` · already owes <b style="color:var(--bad);">${inr(c.due)}</b>. This adds to it.` : ''}`;
+            } else hint.innerHTML = uoDigits().length >= 10 ? 'New customer. They will be saved.' : '&nbsp;';
+        }
+
+        async function saveOldUdhaar(e) {
+            e.preventDefault();
+            if (udOldMissing) { toast('Run the database update (0007_old_udhaar.sql) in Supabase first.', 5000); return; }
+            const phone = uoDigits();
+            const name = document.getElementById('uoName').value.trim();
+            const amount = Math.round(parseFloat(document.getElementById('uoAmt').value) * 100) / 100;
+            const given_on = document.getElementById('uoDate').value || ymd(new Date());
+            if (phone.length < 10) { toast('Enter the 10-digit mobile number.'); return; }
+            if (!name) { toast('Enter the customer name.'); return; }
+            if (!(amount > 0)) { toast('Enter the udhaar amount.'); return; }
+            const btn = document.getElementById('uoBtn');
+            btn.disabled = true;
+            try {
+                let c = customers.find(x => (x.phone || '') === phone);
+                let id = c?.id;
+                if (!id) {
+                    const { data, error } = await db.from('customers').upsert({ name, phone }, { onConflict: 'phone' }).select('id').single();
+                    if (error) { fail(error, 'Saving customer'); return; }
+                    id = data.id;
+                } else if (c.name !== name) {
+                    await db.from('customers').update({ name }).eq('id', id);
+                }
+                const { error } = await db.from('udhaar_old').insert({ customer_id: id, amount, given_on, note: document.getElementById('uoNote').value.trim() || null });
+                if (error) { fail(error, 'Saving old udhaar'); return; }
+                ['uoPhone', 'uoName', 'uoAmt', 'uoNote'].forEach(x => document.getElementById(x).value = '');
+                document.getElementById('uoHint').innerHTML = '&nbsp;';
+                await Promise.all([loadCustomers(), loadUdhaar()]);
+                renderUdhaar();
+                toast(`${inr(amount)} old udhaar added for ${name}`, 3500);
+            } finally { btn.disabled = false; }
+        }
+
+        async function deleteOldUdhaar(oid) {
+            const o = udOld.find(x => x.id === oid);
+            if (!o || !confirm(`Delete this old udhaar entry of ${inr(o.amount)}?`)) return;
+            const { error, count } = await db.from('udhaar_old').delete({ count: 'exact' }).eq('id', oid);
+            if (error) { fail(error, 'Deleting'); return; }
+            if (!count) { toast('Only the owner can delete.'); return; }
+            await Promise.all([loadCustomers(), loadUdhaar()]);
+            renderUdhaar();
+            toast('Deleted');
+        }
+
         // Khata: bills (+) and payments (-) in date order with a running balance
         function ledgerRows(id) {
             const { bills, pays } = udhaarInfo(customers.find(x => x.id === id));
             const rows = [
-                ...bills.map(b => ({ at: b.created_at, what: `Bill ${b.bill_no}`, sub: `Bill total ${inr(b.total)}`, plus: b.udhaar, minus: 0 })),
+                ...bills.map(b => b.old
+                    ? { at: b.created_at, what: 'Old udhaar', sub: b.note || 'Before software', plus: b.udhaar, minus: 0, oldId: b.id }
+                    : { at: b.created_at, what: `Bill ${b.bill_no}`, sub: `Bill total ${inr(b.total)}`, plus: b.udhaar, minus: 0 }),
                 ...pays.map(p => ({ at: p.created_at, what: `Paid · ${p.mode}`, sub: p.note || '', plus: 0, minus: p.amount }))
             ].sort((a, b) => new Date(a.at) - new Date(b.at));
             let bal = 0;
@@ -3002,7 +3089,7 @@
                         <thead><tr><th>Date</th><th>Entry</th><th class="num">Udhaar +</th><th class="num">Paid −</th><th class="num">Balance</th></tr></thead>
                         <tbody>${rows.length ? rows.map(r => `<tr>
                             <td style="white-space:nowrap;">${day(r.at)}</td>
-                            <td><b>${esc(r.what)}</b>${r.sub ? `<br><span class="muted" style="font-size:.75rem;">${esc(r.sub)}</span>` : ''}</td>
+                            <td><b>${esc(r.what)}</b>${r.oldId && myRole === 'owner' ? ` <a href="javascript:void(0)" onclick="deleteOldUdhaar(${r.oldId})" style="color:var(--bad); font-size:.75rem;">Delete</a>` : ''}${r.sub ? `<br><span class="muted" style="font-size:.75rem;">${esc(r.sub)}</span>` : ''}</td>
                             <td class="num plus">${r.plus ? inr(r.plus) : ''}</td>
                             <td class="num minus">${r.minus ? inr(r.minus) : ''}</td>
                             <td class="num"><b>${inr(r.bal)}</b></td>
