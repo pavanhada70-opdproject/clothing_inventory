@@ -498,6 +498,8 @@
             <p class="muted">Sign in to your store. Only staff added by the owner can sign in.</p>
             <label>Email<input type="email" id="loginEmail" required autocomplete="username"></label>
             <label>Password<input type="password" id="loginPass" required autocomplete="current-password" minlength="6"></label>
+            <label style="display:flex; align-items:center; gap:.5rem; font-weight:500;"><input type="checkbox" id="keepSigned"> Keep me signed in on this device</label>
+            <p class="muted" style="font-size:.75rem; margin-top:-.4rem;">Tick only on the shop's own counter computer or phone. Leave it off on any other device.</p>
             <p id="loginMsg" class="muted" style="color: var(--bad);"></p>
             <button type="submit" class="btn btn-indigo" id="loginBtn" style="padding:.75rem;">Sign in</button>
             <p class="muted" style="text-align:center;">
@@ -1263,7 +1265,25 @@
         // Online Data Store (Supabase). The publishable key is safe in the browser; access is enforced by database rules.
         const SUPABASE_URL = 'https://qvqhmkhsufmtdqorrlmf.supabase.co';
         const SUPABASE_KEY = 'sb_publishable_spvAObGCH0MOA0Ca4M5-qw_mmv-xtK4';
-        const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        // Sign-in is kept only for this browser tab unless "Keep me signed in on this device" was ticked,
+        // so a shop or shared computer never opens the store for the next visitor.
+        const AUTH_KEY = 'sb-qvqhmkhsufmtdqorrlmf-auth-token';
+        const keepSignedIn = () => { try { return localStorage.getItem('keepSignedIn') === '1'; } catch (e) { return false; } };
+        // The one-time email-link verifier always goes to localStorage so a reset/confirm link opened in a new tab still works
+        const authArea = k => (keepSignedIn() || k.endsWith('-code-verifier')) ? localStorage : sessionStorage;
+        const authStore = {
+            getItem: k => { try { return authArea(k).getItem(k); } catch (e) { return null; } },
+            setItem: (k, v) => { try { authArea(k).setItem(k, v); } catch (e) {} },
+            removeItem: k => { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
+        };
+        // Drop sign-ins remembered by older versions of this page, unless this device chose to stay signed in
+        try { if (!keepSignedIn()) localStorage.removeItem(AUTH_KEY); } catch (e) {}
+        // Never accept login tokens pasted into a link (#access_token=...). Email links use a one-time code
+        // that only works in the browser that asked for it (PKCE), so a shared link can't sign anyone in.
+        if (/access_token=|refresh_token=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+        const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+            auth: { flowType: 'pkce', storage: authStore, storageKey: AUTH_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+        });
         document.addEventListener('DOMContentLoaded', () => {
             try { const v = localStorage.getItem('labelSize'); if (v) document.getElementById('labelSize').value = v; } catch (e) {}
         });
@@ -1356,6 +1376,7 @@
             e.preventDefault();
             const btn = document.getElementById('loginBtn');
             btn.disabled = true;
+            try { localStorage.setItem('keepSignedIn', document.getElementById('keepSigned').checked ? '1' : '0'); } catch (e) {}
             const { error } = await db.auth.signInWithPassword({
                 email: document.getElementById('loginEmail').value.trim(),
                 password: document.getElementById('loginPass').value
@@ -1383,13 +1404,30 @@
         }
 
         async function signOut() {
+            try { localStorage.removeItem('keepSignedIn'); } catch (e) {}
             await db.auth.signOut();
         }
 
         async function onSession(session) {
             const loggedIn = !!session;
+            let role = null;
+            // Keep the store hidden until we know this account is on the staff list
+            if (loggedIn && session.user.email !== document.getElementById('userEmail').innerText) {
+                document.getElementById('loginScreen').style.display = 'grid';
+                document.getElementById('appShell').style.display = 'none';
+                const { data, error } = await db.rpc('staff_role');
+                role = data;
+                if (error || !role) {
+                    await db.auth.signOut();
+                    document.getElementById('loginMsg').innerText = error
+                        ? 'Could not check your access. Please sign in again.'
+                        : 'This email is not on the staff list. Ask the owner to add it under Staff, then sign in.';
+                    return;
+                }
+            }
             document.getElementById('loginScreen').style.display = loggedIn ? 'none' : 'grid';
             document.getElementById('appShell').style.display = loggedIn ? 'grid' : 'none';
+            if (loggedIn) document.getElementById('loginMsg').innerText = '';
             if (!loggedIn) {
                 if (channel) { db.removeChannel(channel); channel = null; }
                 inventory = []; sales = []; customers = []; purchases = []; movements = []; expenses = []; cart = [];
@@ -1404,15 +1442,10 @@
             ['userAvatarSm', 'userAvatarSheet'].forEach(id => document.getElementById(id).innerText = (session.user.email || '?')[0]);
             document.getElementById('userEmailSheet').innerText = session.user.email;
 
-            const { data: role } = await db.rpc('staff_role');
             myRole = role;
-            document.getElementById('userRole').innerText = role || 'not on staff list';
-            document.getElementById('userRoleSheet').innerText = role || 'not on staff list';
+            document.getElementById('userRole').innerText = role;
+            document.getElementById('userRoleSheet').innerText = role;
             document.body.classList.toggle('is-owner', role === 'owner');
-            if (!role) {
-                toast('Your account is not on the staff list yet. Ask the owner to add your email under Staff.', 8000);
-                return;
-            }
             await loadAll();
             subscribeLive();
             openView('dash');
