@@ -368,6 +368,18 @@
         #scanView video { width: 100% !important; height: auto !important; display: block; }
         #scanLast { min-height: 1.3em; font-weight: 600; }
 
+        /* Sale complete: send the bill on WhatsApp */
+        #doneModal { position: fixed; inset: 0; background: rgba(12, 13, 22, .55); display: none; align-items: center; justify-content: center; z-index: 210; padding: 16px; }
+        #doneModal.open { display: flex; }
+        .done-box { background: var(--surface); border-radius: var(--radius); padding: 1.2rem; width: min(420px, 100%); display: grid; gap: .8rem; box-shadow: var(--shadow-lg); }
+        .done-head { display: flex; align-items: center; gap: .7rem; }
+        .done-tick { width: 40px; height: 40px; border-radius: 50%; background: var(--go); color: var(--go-ink); display: grid; place-items: center; font-size: 1.3rem; font-weight: 800; flex: 0 0 auto; }
+        .done-head h3 { margin: 0; }
+        .done-amt { font-size: 1.5rem; font-weight: 800; }
+        .done-acts { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+        .done-acts .btn-wa { grid-column: 1 / -1; background: #25d366; color: #fff; font-size: 1rem; padding: .8rem; }
+        .done-acts .btn-wa:hover { filter: brightness(1.05); }
+
         /* Barcode labels */
         .label-queue td { vertical-align: middle; }
         #labelSheet { display: none; }
@@ -1218,6 +1230,25 @@
         </div>
     </div>
 
+    <div id="doneModal" onclick="if (event.target === this) closeDone()">
+        <div class="done-box" role="dialog" aria-labelledby="doneTitle">
+            <div class="done-head">
+                <div class="done-tick">✓</div>
+                <div>
+                    <h3 id="doneTitle">Bill saved</h3>
+                    <div class="muted" id="doneSub"></div>
+                </div>
+            </div>
+            <div class="done-amt" id="doneAmt"></div>
+            <label>Customer WhatsApp number<input type="tel" id="doneWaPhone" inputmode="tel" placeholder="10-digit mobile" autocomplete="off" onkeydown="if (event.key === 'Enter') sendDoneWhatsApp()"></label>
+            <div class="done-acts">
+                <button type="button" class="btn btn-wa" onclick="sendDoneWhatsApp()">Send bill on WhatsApp</button>
+                <button type="button" class="btn btn-light" onclick="reprintDone()">🖨 Print again</button>
+                <button type="button" class="btn btn-indigo" id="doneClose" onclick="closeDone()">New bill</button>
+            </div>
+        </div>
+    </div>
+
     <datalist id="brandList"></datalist>
 
     <!-- Hidden udhaar statement slip (58 mm roll) -->
@@ -1574,7 +1605,7 @@
             document.body.classList.toggle('more-open', open);
             document.getElementById('moreSheet').setAttribute('aria-hidden', open ? 'false' : 'true');
         }
-        document.addEventListener('keydown', e => { if (e.key === 'Escape') toggleMore(false); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') { toggleMore(false); if (document.getElementById('doneModal').classList.contains('open')) closeDone(); } });
 
         // Tab Navigation
         async function openView(name) {
@@ -2153,14 +2184,62 @@
             if (error) { fail(error, editing ? 'Saving bill' : 'Sale'); await loadInventory(); renderCatalog(); return; }
 
             await loadCustomers();
-            printReceipt({ ...sale, items: cart.map(c => ({ ...c })) }, editing ? 'REVISED BILL' : '');
+            const doneBill = { ...sale, items: cart.map(c => ({ ...c })) };
+            printReceipt(doneBill, editing ? 'REVISED BILL' : '');
 
             editingBill = null;
             resetCounter();
             await Promise.all([loadInventory(), loadSales()]);
             renderCatalog();
             renderRecentBills();
-            toast(editing ? `Bill ${sale.bill_no} updated` : `Bill ${sale.bill_no} saved`);
+            openDone(doneBill, editing);
+        }
+
+        // ================= SALE COMPLETE: WHATSAPP BILL =================
+        let doneBill = null;
+        function openDone(bill, edited) {
+            doneBill = bill;
+            document.getElementById('doneTitle').innerText = edited ? `Bill ${bill.bill_no} updated` : `Bill ${bill.bill_no} saved`;
+            document.getElementById('doneSub').innerText = `${bill.customer} · ${payLabel(bill)}`;
+            document.getElementById('doneAmt').innerText = inr(bill.total);
+            document.getElementById('doneClose').innerText = 'New bill';
+            const ph = document.getElementById('doneWaPhone');
+            ph.value = (bill.phone || '').replace(/[^0-9]/g, '').slice(-10);
+            document.getElementById('doneModal').classList.add('open');
+            if (!ph.value && !matchMedia('(pointer: coarse)').matches) ph.focus();
+        }
+        function closeDone() {
+            document.getElementById('doneModal').classList.remove('open');
+            doneBill = null;
+        }
+        function reprintDone() { if (doneBill) printReceipt(doneBill, 'DUPLICATE COPY'); }
+        function sendDoneWhatsApp() {
+            if (!doneBill) return;
+            const phone = document.getElementById('doneWaPhone').value.replace(/[^0-9]/g, '');
+            if (phone && phone.length < 10) { toast('Enter a 10-digit mobile number, or leave it empty to pick the chat in WhatsApp.', 4000); return; }
+            openWhatsApp(phone, billText(doneBill));
+            closeDone();
+        }
+
+        // Bill as a WhatsApp message (same details as the printed slip)
+        function billText(bill) {
+            const cust = customers.find(c => c.id === bill.customer_id) || customers.find(c => bill.phone && c.phone === bill.phone);
+            const L = [`*${SHOP.name}*`, SHOP.address, `Mob. ${SHOP.mobile}`, '',
+                `*Bill: ${bill.bill_no}*`, `Date: ${when(bill.created_at)}`, `Customer: ${bill.customer}`, ''];
+            bill.items.forEach(i => L.push(`• ${i.name} (${i.size}) x ${i.qty} = ₹${Number(i.price) * i.qty}`));
+            L.push('');
+            if (Number(bill.discount) > 0) { L.push(`Subtotal: ₹${Number(bill.subtotal)}`, `Discount: -₹${Number(bill.discount)}`); }
+            L.push(`*Total: ₹${Number(bill.total)}*`, `Payment: ${payLabel(bill)}`);
+            if (Number(bill.udhaar) > 0) L.push(`Udhaar on this bill: ₹${Number(bill.udhaar)}`);
+            if (cust && cust.due > 0) L.push(`*Total udhaar due: ₹${cust.due}*`);
+            if (SHOP.upiId && cust && cust.due > 0) L.push(`Pay by UPI: ${SHOP.upiId}`);
+            L.push('', 'Thank you for shopping with us! 🙏');
+            return L.join('\n');
+        }
+        function openWhatsApp(phone, msg) {
+            const p = (phone || '').replace(/[^0-9]/g, '');
+            const url = p.length >= 10 ? `https://wa.me/91${p.slice(-10)}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+            window.open(url, '_blank');
         }
 
         // Thermal slip for a new, edited or reprinted bill
@@ -2229,6 +2308,7 @@
         // ================= PAST BILLS: REPRINT, EDIT, DELETE =================
         function billActions(id) {
             return `<span class="bill-acts">
+                <button type="button" class="btn btn-sm btn-emerald" onclick="sendWhatsApp(${id})">WhatsApp</button>
                 <button type="button" class="btn btn-sm btn-light" onclick="reprintBill(${id})">🖨 Reprint</button>
                 <button type="button" class="btn btn-sm btn-light owner-only" onclick="startEditBill(${id})">✏️ Edit</button>
                 <button type="button" class="btn btn-sm btn-danger owner-only" onclick="deleteBill(${id})">Delete</button>
@@ -3371,16 +3451,13 @@
             });
         }
 
-        function sendWhatsApp(id) {
-            const inv = sales.find(s => s.id === id);
-            if (!inv) return;
-            let msg = `*${SHOP.name}*\nMob. ${SHOP.mobile}\nInvoice: ${inv.bill_no}\nDate: ${when(inv.created_at)}\nCustomer: ${inv.customer}\n`;
-            inv.items.forEach(i => { msg += `${i.name} [${i.size}] x ${i.qty} = ₹${Number(i.price) * i.qty}\n`; });
-            if (Number(inv.discount) > 0) msg += `Discount: ₹${Number(inv.discount)}\n`;
-            msg += `*Total: ₹${inv.total}*\nPayment: ${payLabel(inv)}\nThank you for your visit!`;
-            const phone = (inv.phone || '').replace(/[^0-9]/g, '');
-            const url = phone.length >= 10 ? `https://wa.me/91${phone.slice(-10)}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-            window.open(url, '_blank');
+        // Past bill: open the same "send on WhatsApp" box as after a sale
+        async function sendWhatsApp(id) {
+            const bill = sales.find(s => s.id === id) || await findBill(id);
+            if (!bill) return;
+            openDone(bill, false);
+            document.getElementById('doneTitle').innerText = `Send bill ${bill.bill_no}`;
+            document.getElementById('doneClose').innerText = 'Close';
         }
 
         // ================= STOCK LOG =================
