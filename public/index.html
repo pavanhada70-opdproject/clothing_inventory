@@ -245,6 +245,22 @@
         .btn .ico { width: 16px; height: 16px; }
         .btn-xl { width: 100%; padding: .95rem 1rem; font-size: 1rem; border-radius: 14px; }
 
+        /* Old sales record grid */
+        #view-oldsales .metric-value { white-space: nowrap; }
+        @media (max-width: 640px) { #view-oldsales .metric-value { font-size: 1.2rem; } }
+        .os-grid { font-size: .8rem; border-collapse: separate; border-spacing: 0; }
+        .os-grid th, .os-grid td { padding: 5px 8px; text-align: right; white-space: nowrap; }
+        .os-grid thead th { position: sticky; top: 0; background: var(--surface); z-index: 2; text-align: center; }
+        .os-grid th:first-child, .os-grid td:first-child { position: sticky; left: 0; background: var(--surface); z-index: 1; text-align: center; font-weight: 700; color: var(--muted); }
+        .os-grid thead th:first-child { z-index: 3; }
+        .os-grid tfoot td { font-weight: 700; border-top: 2px solid var(--border); background: var(--surface-2); }
+        .os-grid td.os-cell { cursor: pointer; }
+        .os-grid td.os-cell:hover { background: var(--accent-soft); }
+        .os-grid td.na { background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(148,163,184,.12) 4px 8px); cursor: default; }
+        .os-grid .off, .os-key.off { color: var(--warn); font-weight: 600; }
+        .os-grid .blank, .os-key.blank { color: #94a3b8; }
+        .os-grid .has-note::after, .os-key.note { content: "•"; color: var(--accent); margin-left: 2px; }
+        .os-key.note { margin-left: 0; font-weight: 700; }
         /* Chips (templates, expense categories) */
         .chips { display: flex; flex-wrap: wrap; gap: .45rem; }
         .chip { border: 1px solid var(--border); background: var(--surface); color: var(--text-2); border-radius: 99px; padding: .38rem .85rem; font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; transition: all .15s var(--ease); }
@@ -549,6 +565,8 @@
                 <div class="nav-label">Money</div>
                 <button type="button" class="nav-btn" id="btn-udhaar" onclick="openView('udhaar')"><svg class="ico"><use href="#i-book"/></svg><span>Udhaar</span></button>
                 <button type="button" class="nav-btn" id="btn-expenses" onclick="openView('expenses')"><svg class="ico"><use href="#i-wallet"/></svg><span>Expenses</span></button>
+                <div class="nav-label">Records</div>
+                <button type="button" class="nav-btn" id="btn-oldsales" onclick="openView('oldsales')"><svg class="ico"><use href="#i-book"/></svg><span>Old Sales Record</span></button>
                 <div class="nav-label">Settings</div>
                 <button type="button" class="nav-btn" id="btn-backup" onclick="openView('backup')"><svg class="ico"><use href="#i-db"/></svg><span>Backup</span></button>
                 <button type="button" class="nav-btn owner-only" id="btn-staff" onclick="openView('staff')"><svg class="ico"><use href="#i-shield"/></svg><span>Staff</span></button>
@@ -1117,6 +1135,81 @@
             </div>
         </section>
 
+        <!-- ================= OLD SALES RECORD (notebook, stand-alone) ================= -->
+        <section id="view-oldsales" class="tab-panel">
+            <div class="grid-5">
+                <div class="metric-card">
+                    <div class="metric-top"><span class="metric-title" id="osYearTitle">Year total</span><span class="metric-icon i-blue"><svg class="ico"><use href="#i-rupee"/></svg></span></div>
+                    <div class="metric-value" id="osYearTotal">₹0</div>
+                    <div class="metric-sub" id="osYearSub">&nbsp;</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-top"><span class="metric-title">Average per open day</span><span class="metric-icon"><svg class="ico"><use href="#i-trend"/></svg></span></div>
+                    <div class="metric-value" id="osAvg">₹0</div>
+                    <div class="metric-sub" id="osAvgSub">&nbsp;</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-top"><span class="metric-title">Best day</span><span class="metric-icon i-orange"><svg class="ico"><use href="#i-dash"/></svg></span></div>
+                    <div class="metric-value" id="osBest">—</div>
+                    <div class="metric-sub" id="osBestSub">&nbsp;</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-top"><span class="metric-title">Since the shop opened</span><span class="metric-icon i-blue"><svg class="ico"><use href="#i-book"/></svg></span></div>
+                    <div class="metric-value" id="osAll">₹0</div>
+                    <div class="metric-sub" id="osAllSub">&nbsp;</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-head">
+                    <div><h3>Date-wise record</h3><p>One column per month, one row per date. Tap a figure to see or correct it.</p></div>
+                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                        <select id="osYear" onchange="renderOldSales()" style="width:auto;"></select>
+                        <button type="button" class="btn btn-light btn-sm" onclick="exportOldSalesCSV()"><svg class="ico"><use href="#i-download"/></svg>CSV</button>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="os-grid">
+                        <thead id="osHead"></thead>
+                        <tbody id="osBody"></tbody>
+                        <tfoot id="osFoot"></tfoot>
+                    </table>
+                </div>
+                <p class="muted" style="font-size:.78rem; margin:.6rem 0 0;"><span class="os-key off">Off</span> shop closed &nbsp; <span class="os-key blank">—</span> nothing written &nbsp; <span class="os-key note">•</span> has a note</p>
+            </div>
+
+            <div class="grid-dash">
+                <div class="card">
+                    <div class="card-head"><div><h3>Month by month</h3><p id="osMonthsSub">&nbsp;</p></div></div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>Month</th><th class="num">Open days</th><th class="num hide-sm">Off</th><th class="num">Total</th><th class="num hide-sm">Average</th><th class="num hide-sm">Best day</th></tr></thead>
+                            <tbody id="osMonths"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <form class="card owner-only" onsubmit="saveOldSale(event)" id="osForm">
+                    <div class="card-head"><div><h3>Add or correct a day</h3><p>Saving a date that is already there replaces it</p></div></div>
+                    <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
+                        <div><label>Date *</label><input type="date" id="osDate" required onchange="fillOldSale()"></div>
+                        <div><label>Sale (₹)</label><input type="number" id="osAmount" min="0" step="1" placeholder="0" inputmode="numeric"></div>
+                    </div>
+                    <label>Day was</label>
+                    <div class="pay-modes" style="grid-template-columns: repeat(3, 1fr); margin-top:0;" id="osStatus">
+                        <button type="button" class="pay-mode active" data-mode="open" onclick="setOldStatus('open')">Open</button>
+                        <button type="button" class="pay-mode" data-mode="off" onclick="setOldStatus('off')">Off</button>
+                        <button type="button" class="pay-mode" data-mode="blank" onclick="setOldStatus('blank')">Not written</button>
+                    </div>
+                    <label>Note</label>
+                    <input type="text" id="osNote" placeholder="e.g. Holi, 2970 + 860" maxlength="200" style="margin-bottom:1rem;">
+                    <div style="display:flex; gap:8px;">
+                        <button type="submit" class="btn btn-indigo" style="flex:1; padding:11px;" id="osSaveBtn"><svg class="ico"><use href="#i-plus"/></svg>Save day</button>
+                        <button type="button" class="btn btn-danger" id="osDelBtn" onclick="deleteOldSale()" style="display:none;">Delete</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
         <!-- ================= 6. SALES HISTORY TAB ================= -->
         <section id="view-history" class="tab-panel">
             <div class="card">
@@ -1210,6 +1303,7 @@
                 <button type="button" class="more-item" onclick="openView('customers')"><span class="mi"><svg class="ico"><use href="#i-users"/></svg></span>Customers</button>
                 <button type="button" class="more-item" onclick="openView('purchases')"><span class="mi"><svg class="ico"><use href="#i-truck"/></svg></span>Purchases</button>
                 <button type="button" class="more-item" onclick="openView('expenses')"><span class="mi"><svg class="ico"><use href="#i-wallet"/></svg></span>Expenses</button>
+                <button type="button" class="more-item" onclick="openView('oldsales')"><span class="mi"><svg class="ico"><use href="#i-book"/></svg></span>Old Record</button>
                 <button type="button" class="more-item" onclick="openView('movements')"><span class="mi"><svg class="ico"><use href="#i-history"/></svg></span>Stock Log</button>
                 <button type="button" class="more-item" onclick="openView('backup')"><span class="mi"><svg class="ico"><use href="#i-db"/></svg></span>Backup</button>
                 <button type="button" class="more-item owner-only" onclick="openView('staff')"><span class="mi"><svg class="ico"><use href="#i-shield"/></svg></span>Staff</button>
@@ -1604,6 +1698,7 @@
             if (activeView === 'movements') renderMovements();
             if (activeView === 'staff') renderStaff();
             if (activeView === 'expenses') renderExpenses();
+            if (activeView === 'oldsales') renderOldSales();
             if (activeView === 'udhaar') renderUdhaar();
         }
 
@@ -1629,7 +1724,7 @@
 
         async function openView(name) {
             activeView = name;
-            const tabs = ['dash', 'pos', 'inventory', 'purchases', 'customers', 'udhaar', 'history', 'movements', 'expenses', 'backup', 'staff'];
+            const tabs = ['dash', 'pos', 'inventory', 'purchases', 'customers', 'udhaar', 'history', 'movements', 'expenses', 'oldsales', 'backup', 'staff'];
             tabs.forEach(t => {
                 const el = document.getElementById('view-' + t);
                 const btn = document.getElementById('btn-' + t);
@@ -1654,6 +1749,7 @@
             if (name === 'customers') await loadCustomers();
             if (name === 'staff') await loadStaff();
             if (name === 'expenses') await loadExpenses();
+            if (name === 'oldsales') await loadOldSales();
             if (name === 'udhaar') await Promise.all([loadCustomers(), loadUdhaar()]);
             refreshActiveView();
         }
@@ -1674,6 +1770,7 @@
             movements: 'Every stock change, with who made it.',
             udhaar: 'Credit given on bills and payments received, customer by customer.',
             expenses: 'Record what the shop spends. Totals show on the dashboard.',
+            oldsales: 'Daily sales from the shop notebook since it opened. A record only, not counted anywhere else.',
             backup: 'Download your data or import stock from a spreadsheet.',
             staff: 'Who can sign in to this store.'
         };
@@ -1941,6 +2038,147 @@
             const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
             const csv = ['Date,Category,Amount,Paid by,Note,Added by', ...rows.map(e => [e.spent_on, e.category, e.amount, e.pay_mode, e.note, e.created_by_email].map(q).join(','))].join('\n');
             download(`expenses-${m || 'all'}.csv`, csv, 'text/csv');
+        }
+
+        // ================= OLD SALES RECORD =================
+        // Notebook figures from before the software. Stand-alone on purpose: never mixed
+        // into dashboard, reports, udhaar or stock.
+        let oldSales = [];
+        let oldSalesMissing = false;
+        let oldStatus = 'open';
+        const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        async function loadOldSales() {
+            const { data, error } = await db.from('old_daily_sales').select('*').order('sale_date').limit(5000);
+            if (error) {
+                oldSales = [];
+                if (/old_daily_sales/.test(error.message || '') && /(exist|schema cache)/i.test(error.message || '')) { oldSalesMissing = true; return; }
+                fail(error, 'Loading old sales record'); return;
+            }
+            oldSalesMissing = false;
+            oldSales = data.map(r => ({ ...r, amount: r.amount == null ? null : Number(r.amount) }));
+        }
+        const osDayText = d => new Date(d + 'T00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+        function osStats(list) {
+            const open = list.filter(r => r.status === 'open' && r.amount != null);
+            const total = open.reduce((a, r) => a + r.amount, 0);
+            const best = open.reduce((b, r) => (!b || r.amount > b.amount ? r : b), null);
+            return { open, total, best, off: list.filter(r => r.status === 'off').length, avg: open.length ? Math.round(total / open.length) : 0 };
+        }
+        function renderOldSales() {
+            const yearEl = document.getElementById('osYear');
+            const years = [...new Set(oldSales.map(r => r.sale_date.slice(0, 4)))].sort().reverse();
+            const cur = yearEl.value;
+            yearEl.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('') || `<option value="${new Date().getFullYear()}">${new Date().getFullYear()}</option>`;
+            if (cur && years.includes(cur)) yearEl.value = cur;
+            const year = yearEl.value;
+            const dateEl = document.getElementById('osDate');
+            if (!dateEl.value) { dateEl.value = ymd(new Date()); fillOldSale(); }
+
+            const body = document.getElementById('osBody');
+            if (oldSalesMissing) {
+                document.getElementById('osHead').innerHTML = '';
+                document.getElementById('osFoot').innerHTML = '';
+                body.innerHTML = '<tr><td class="empty" style="text-align:left;">The old sales record is not switched on yet. The owner needs to run <b>0008_old_daily_sales.sql</b> once in the Supabase SQL editor.</td></tr>';
+                document.getElementById('osMonths').innerHTML = '';
+                return;
+            }
+            const byDate = Object.fromEntries(oldSales.map(r => [r.sale_date, r]));
+            const inYear = oldSales.filter(r => r.sale_date.startsWith(year));
+            const ys = osStats(inYear), all = osStats(oldSales);
+            document.getElementById('osYearTitle').innerText = `${year} total`;
+            document.getElementById('osYearTotal').innerText = inr(ys.total);
+            document.getElementById('osYearSub').innerText = `${plural(ys.open.length, 'open day', 'open days')} · ${ys.off} off`;
+            document.getElementById('osAvg').innerText = inr(ys.avg);
+            document.getElementById('osAvgSub').innerText = `In ${year}`;
+            document.getElementById('osBest').innerText = ys.best ? inr(ys.best.amount) : '—';
+            document.getElementById('osBestSub').innerText = ys.best ? osDayText(ys.best.sale_date) : 'No entries';
+            document.getElementById('osAll').innerText = inr(all.total);
+            document.getElementById('osAllSub').innerText = oldSales.length ? `${osDayText(oldSales[0].sale_date)} to ${osDayText(oldSales[oldSales.length - 1].sale_date)}` : 'No entries yet';
+
+            document.getElementById('osHead').innerHTML = `<tr><th>Date</th>${MONTHS_SHORT.map(m => `<th>${m}</th>`).join('')}</tr>`;
+            let rows = '';
+            for (let d = 1; d <= 31; d++) {
+                rows += `<tr><td>${d}</td>`;
+                for (let m = 1; m <= 12; m++) {
+                    const key = `${year}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                    if (new Date(+year, m - 1, d).getMonth() !== m - 1) { rows += '<td class="na"></td>'; continue; }
+                    const r = byDate[key];
+                    const noteCls = r && r.note ? ' has-note' : '';
+                    const tip = r ? esc(`${osDayText(key)}: ${r.status === 'off' ? 'Off' : r.status === 'blank' ? 'Nothing written' : inr(r.amount)}${r.note ? ' — ' + r.note : ''}`) : esc(osDayText(key));
+                    const txt = !r ? '' : r.status === 'off' ? '<span class="off">Off</span>' : r.status === 'blank' ? '<span class="blank">—</span>' : Number(r.amount).toLocaleString('en-IN');
+                    rows += `<td class="os-cell${noteCls}" title="${tip}" onclick="pickOldSale('${key}')">${txt}</td>`;
+                }
+                rows += '</tr>';
+            }
+            body.innerHTML = rows;
+            const monthLists = MONTHS_SHORT.map((_, i) => inYear.filter(r => +r.sale_date.slice(5, 7) === i + 1));
+            document.getElementById('osFoot').innerHTML = `<tr><td>Total</td>${monthLists.map(l => `<td>${l.length ? Number(osStats(l).total).toLocaleString('en-IN') : ''}</td>`).join('')}</tr>`;
+
+            document.getElementById('osMonthsSub').innerText = `${year} · total ${inr(ys.total)}`;
+            document.getElementById('osMonths').innerHTML = monthLists.map((l, i) => {
+                if (!l.length) return '';
+                const s = osStats(l);
+                return `<tr><td><b>${MONTHS_SHORT[i]} ${year}</b></td><td class="num">${s.open.length}</td><td class="num hide-sm">${s.off}</td><td class="num"><b>${inr(s.total)}</b></td><td class="num hide-sm">${inr(s.avg)}</td><td class="num hide-sm muted">${s.best ? inr(s.best.amount) + ' (' + +s.best.sale_date.slice(8) + ')' : '—'}</td></tr>`;
+            }).join('') || '<tr><td colspan="6" class="empty">No entries for this year.</td></tr>';
+        }
+        function setOldStatus(st) {
+            oldStatus = st;
+            document.querySelectorAll('#osStatus .pay-mode').forEach(b => b.classList.toggle('active', b.dataset.mode === st));
+            const amt = document.getElementById('osAmount');
+            amt.disabled = st !== 'open';
+            if (st !== 'open') amt.value = '';
+        }
+        function fillOldSale() {
+            const key = document.getElementById('osDate').value;
+            const r = oldSales.find(x => x.sale_date === key);
+            setOldStatus(r ? r.status : 'open');
+            document.getElementById('osAmount').value = r && r.amount != null ? r.amount : '';
+            document.getElementById('osNote').value = r?.note || '';
+            document.getElementById('osDelBtn').style.display = r ? '' : 'none';
+            document.getElementById('osSaveBtn').lastChild.textContent = r ? 'Update day' : 'Save day';
+        }
+        function pickOldSale(key) {
+            const r = oldSales.find(x => x.sale_date === key);
+            if (!document.body.classList.contains('is-owner')) {
+                toast(r ? `${osDayText(key)}: ${r.status === 'off' ? 'Off' : r.status === 'blank' ? 'Nothing written' : inr(r.amount)}${r.note ? ' (' + r.note + ')' : ''}` : `${osDayText(key)}: no entry`, 4000);
+                return;
+            }
+            document.getElementById('osDate').value = key;
+            fillOldSale();
+            document.getElementById('osForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (oldStatus === 'open') document.getElementById('osAmount').focus();
+        }
+        async function saveOldSale(e) {
+            e.preventDefault();
+            if (oldSalesMissing) { toast('The old sales record is not switched on yet. Run 0008_old_daily_sales.sql in Supabase first.', 6000); return; }
+            const key = document.getElementById('osDate').value;
+            const amtRaw = document.getElementById('osAmount').value;
+            if (oldStatus === 'open' && amtRaw === '') { toast('Enter the sale amount, or mark the day Off'); return; }
+            const row = { sale_date: key, status: oldStatus, amount: oldStatus === 'open' ? Number(amtRaw) : null, note: document.getElementById('osNote').value.trim() || null, updated_at: new Date().toISOString() };
+            const btn = document.getElementById('osSaveBtn'); btn.disabled = true;
+            const { data, error } = await db.from('old_daily_sales').upsert(row, { onConflict: 'sale_date' }).select().single();
+            btn.disabled = false;
+            if (error) { fail(error, 'Saving old sale'); return; }
+            oldSales = oldSales.filter(x => x.sale_date !== key);
+            oldSales.push({ ...data, amount: data.amount == null ? null : Number(data.amount) });
+            oldSales.sort((a, b) => a.sale_date.localeCompare(b.sale_date));
+            document.getElementById('osYear').value = key.slice(0, 4);
+            renderOldSales(); fillOldSale();
+            toast(`Saved ${osDayText(key)}`);
+        }
+        async function deleteOldSale() {
+            const key = document.getElementById('osDate').value;
+            if (!key || !confirm(`Remove ${osDayText(key)} from the old sales record?`)) return;
+            const { error } = await db.from('old_daily_sales').delete().eq('sale_date', key);
+            if (error) { fail(error, 'Deleting old sale'); return; }
+            oldSales = oldSales.filter(x => x.sale_date !== key);
+            renderOldSales(); fillOldSale();
+            toast('Day removed');
+        }
+        function exportOldSalesCSV() {
+            const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const csv = ['Date,Sale,Status,Note', ...oldSales.map(r => [r.sale_date, r.amount ?? '', r.status, r.note].map(q).join(','))].join('\n');
+            download('old-daily-sales.csv', csv, 'text/csv');
         }
 
         // ================= POS CATALOG & CART =================

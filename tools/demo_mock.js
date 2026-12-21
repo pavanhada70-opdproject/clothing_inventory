@@ -2,7 +2,7 @@
 (function () {
   const NOW = Date.now(), DAY = 86400000, iso = t => new Date(t).toISOString();
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, pick = a => a[Math.floor(rnd() * a.length)];
-  const T = { items: [], sales: [], sale_items: [], customers: [], udhaar_payments: [], udhaar_old: [], purchases: [], purchase_lines: [], stock_movements: [], expenses: [], staff: [] };
+  const T = { items: [], sales: [], sale_items: [], customers: [], udhaar_payments: [], udhaar_old: [], purchases: [], purchase_lines: [], stock_movements: [], expenses: [], old_daily_sales: [], staff: [] };
   const seq = {}; const nextId = t => (seq[t] = (seq[t] || 0) + 1);
   let billSeq = 1000, reason = null;
   const ME = 'demo@shop.demo';
@@ -21,6 +21,11 @@
   })));
   const custs = [['Ramesh Patel', '9826011223'], ['Sunita Verma', '9000011111'], ['Arjun Singh', '9425077881'], ['Priya Sharma', '9131022334'], ['Meena Rathore', '9893044556']];
   custs.forEach(([name, phone], i) => T.customers.push({ id: nextId('customers'), name, phone, created_at: iso(NOW - (80 - i) * DAY) }));
+  // ---- old notebook record (sample figures) ----
+  for (let k = 400; k >= 40; k--) {
+    const d = new Date(NOW - k * DAY), key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const off = rnd() < .05; T.old_daily_sales.push({ sale_date: key, status: off ? 'off' : 'open', amount: off ? null : Math.round((300 + rnd() * rnd() * 14000) / 10) * 10, note: null });
+  }
   // ---- past bills ----
   for (let k = 0; k < 90; k++) {
     const t = NOW - Math.floor(rnd() * 35) * DAY - Math.floor(rnd() * 10) * 3600000;
