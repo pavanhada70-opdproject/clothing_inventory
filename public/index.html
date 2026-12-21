@@ -2190,6 +2190,23 @@
             return [i.name, i.brand, i.barcode, i.size, i.color].some(v => (v || '').toString().toLowerCase().includes(query));
         }
 
+        // A scanned tag is a whole barcode. When the text is exactly one item's barcode, show only that item,
+        // so scanning SKU-10412 doesn't also list SKU-10412-L, SKU-10412-XL (other sizes) as extra rows.
+        function searchItems(list, query) {
+            if (!query) return list;
+            const exact = list.filter(i => (i.barcode || '').toString().toLowerCase() === query);
+            return exact.length ? exact : list.filter(i => matches(i, query));
+        }
+
+        // Brand tags print one code for every size. The first size keeps the plain code, the other sizes are
+        // saved as CODE-SIZE (e.g. 8901234-M, 8901234-XL). tagFamily finds all sizes that belong to one tag.
+        function tagFamily(code) {
+            const c = String(code || '').trim().toLowerCase();
+            if (!c) return [];
+            return inventory.filter(i => { const b = (i.barcode || '').toLowerCase(); return b === c || b.startsWith(c + '-'); });
+        }
+        const sameSize = (a, b) => String(a || 'Free').trim().toUpperCase() === String(b || 'Free').trim().toUpperCase();
+
         function renderCatalog() {
             const query = (document.getElementById('posSearch')?.value || '').toLowerCase().trim();
             const cat = document.getElementById('posCat')?.value || '';
@@ -2197,7 +2214,8 @@
             if (!container) return;
             container.innerHTML = '';
 
-            const filtered = inventory.filter(i => matches(i, query) && (!cat || i.category === cat)).slice(0, 300);
+            const fam = tagFamily(query);
+            const filtered = (fam.length ? fam : searchItems(inventory, query)).filter(i => !cat || i.category === cat).slice(0, 300);
 
             if (filtered.length === 0) {
                 container.innerHTML = '<p class="empty" style="grid-column: 1/-1;">No garments found</p>';
@@ -2228,12 +2246,23 @@
         function scanToCart(e) {
             if (e.key !== 'Enter') return;
             const code = e.target.value.trim().toLowerCase();
-            const hit = inventory.find(i => (i.barcode || '').toLowerCase() === code);
-            if (hit) {
-                addToCart(hit.id);
+            const fam = tagFamily(code).filter(i => (i.stock || 0) > 0);
+            if (fam.length === 1) {
+                addToCart(fam[0].id);
                 e.target.value = '';
                 renderCatalog();
+            } else if (fam.length > 1) {
+                // one brand tag, several sizes in stock: the list now shows just those sizes, tap the right one
+                renderCatalog();
+                toast(`This tag has ${fam.length} sizes in stock (${fam.map(i => i.size || 'Free').join(', ')}). Tap the size to add.`, 4000);
             }
+        }
+
+        function addScannedSize(id) {
+            addToCart(id);
+            const it = inventory.find(i => i.id === id);
+            const q = cart.find(c => c.id === id)?.qty || 0;
+            document.getElementById('scanLast').innerHTML = `<span style="color:var(--ok);">Added ${esc(it.name)} (${esc(it.size || '-')}) · ${q} in bill</span>`;
         }
 
         function fillCustomerFromPhone() {
@@ -2720,8 +2749,7 @@
             }
             const many = chosen.length > 1;
             document.getElementById('gStockLabel').innerText = many ? 'Qty per size (Pcs) *' : 'Stock Quantity (Pcs) *';
-            document.getElementById('gBarcode').disabled = many;
-            document.getElementById('gBarcode').placeholder = many ? 'Auto for each size' : 'Auto or Enter Barcode';
+            document.getElementById('gBarcode').placeholder = many ? 'Auto, or scan the brand tag' : 'Auto or Enter Barcode';
             document.getElementById('gSaveBtn').innerText = many ? `Save ${chosen.length} sizes to stock` : 'Save garment to stock';
         }
 
@@ -2741,7 +2769,7 @@
             const type = document.getElementById('gType').value;
             const sizes = parseSizes(document.getElementById('gSize').value);
             if (sizes.length === 0) sizes.push('Free');
-            const typedBarcode = sizes.length === 1 ? document.getElementById('gBarcode').value.trim() : '';
+            const typedBarcode = document.getElementById('gBarcode').value.trim();
             const stamp = Date.now().toString().slice(-6);
             const base = {
                 brand, type,
@@ -2752,13 +2780,41 @@
                 stock: parseInt(document.getElementById('gStock').value) || 0,
                 reorder_level: parseInt(document.getElementById('gReorder').value) || 0
             };
-            const rows = sizes.map((size, n) => ({ ...base, size, barcode: typedBarcode || `SKU-${stamp}${sizes.length > 1 ? String(n + 1).padStart(2, '0') : ''}` }));
+            let rows = sizes.map((size, n) => ({ ...base, size, barcode: `SKU-${stamp}${sizes.length > 1 ? String(n + 1).padStart(2, '0') : ''}` }));
+
+            // A scanned brand tag that is already in stock: add the pieces to the same size, never a second entry
+            const topped = [];
+            if (typedBarcode) {
+                const fam = tagFamily(typedBarcode);
+                const taken = new Set(inventory.map(i => (i.barcode || '').toLowerCase()));
+                const fresh = [];
+                for (const r of rows) {
+                    const same = fam.find(i => sameSize(i.size, r.size));
+                    if (same) { topped.push({ item: same, add: r.stock }); continue; }
+                    const plain = typedBarcode, sized = `${typedBarcode}-${String(r.size).replace(/\s+/g, '')}`;
+                    r.barcode = !taken.has(plain.toLowerCase()) ? plain : sized;
+                    if (taken.has(r.barcode.toLowerCase())) { toast(`Barcode ${r.barcode} is already used by another item`, 5000); return; }
+                    taken.add(r.barcode.toLowerCase());
+                    fresh.push(r);
+                }
+                rows = fresh;
+            }
 
             const btn = document.getElementById('gSaveBtn');
             btn.disabled = true;
-            const { data, error } = await db.from('items').insert(rows).select();
+            for (const t of topped) {
+                const stock = (t.item.stock || 0) + t.add;
+                const { error } = await db.from('items').update({ stock }).eq('id', t.item.id);
+                if (error) { btn.disabled = false; fail(error, 'Adding stock'); return; }
+                t.item.stock = stock;
+            }
+            let data = [];
+            if (rows.length) {
+                const res = await db.from('items').insert(rows).select();
+                if (res.error) { btn.disabled = false; renderInventory(); fail(res.error, 'Saving garment'); return; }
+                data = res.data;
+            }
             btn.disabled = false;
-            if (error) { fail(error, 'Saving garment'); return; }
             data.forEach(d => { if (!inventory.some(i => i.id === d.id)) inventory.push({ ...d, price: Number(d.price) }); });
 
             ['gBrand', 'gSize', 'gColor', 'gPrice', 'gStock', 'gBarcode'].forEach(id => document.getElementById(id).value = '');
@@ -2766,7 +2822,10 @@
             syncSizeChips();
             renderBrandList();
             renderInventory();
-            toast(data.length > 1 ? `${data.length} sizes of ${base.name} added to stock` : `${base.name} added to stock`);
+            const done = [];
+            if (topped.length) done.push(`Added pcs to existing ${topped.map(t => `${t.item.size || 'Free'} (now ${t.item.stock})`).join(', ')}`);
+            if (data.length) done.push(data.length > 1 ? `${data.length} new sizes of ${base.name} added` : `${base.name} ${data[0].size || ''} added`);
+            toast(done.join(' · ') + ' to stock', topped.length ? 5000 : 2500);
         }
 
         async function updateItem(id, patch, what) {
@@ -2831,7 +2890,7 @@
                 slow: isSlow,
                 out: i => (i.stock || 0) <= 0
             }[show];
-            const filtered = inventory.filter(i => matches(i, query) && keep(i));
+            const filtered = searchItems(inventory, query).filter(keep);
 
             if (filtered.length === 0) {
                 shownInventory = [];
@@ -2943,8 +3002,15 @@
             beep();
 
             if (scanMode === 'pos') {
-                if (!hit) { msg.innerHTML = `<span style="color:var(--bad);">${esc(code)} is not in stock</span>`; return; }
-                if ((hit.stock || 0) <= 0) { msg.innerHTML = `<span style="color:var(--bad);">${esc(hit.name)} is out of stock</span>`; return; }
+                const fam = tagFamily(code);
+                if (!fam.length) { msg.innerHTML = `<span style="color:var(--bad);">${esc(code)} is not in stock</span>`; return; }
+                const inStock = fam.filter(i => (i.stock || 0) > 0);
+                if (!inStock.length) { msg.innerHTML = `<span style="color:var(--bad);">${esc(fam[0].name)} is out of stock</span>`; return; }
+                if (inStock.length > 1) {
+                    msg.innerHTML = `Which size? ` + inStock.map(i => `<button type="button" class="btn btn-light btn-sm" style="margin:2px;" onclick="addScannedSize(${i.id})">${esc(i.size || 'Free')}</button>`).join('');
+                    return;
+                }
+                const hit = inStock[0];
                 addToCart(hit.id);
                 const q = cart.find(c => c.id === hit.id)?.qty || 0;
                 msg.innerHTML = `<span style="color:var(--ok);">Added ${esc(hit.name)} (${esc(hit.size || '-')}) · ${q} in bill</span>`;
@@ -2952,7 +3018,8 @@
             }
             if (scanMode === 'field') {
                 document.getElementById('gBarcode').value = code;
-                if (hit) toast(`Barcode ${code} is already used by ${hit.name}`, 4000);
+                const fam = tagFamily(code);
+                if (fam.length) toast(`This tag is already in stock: ${fam[0].name} (sizes ${fam.map(i => i.size || 'Free').join(', ')}). Saving adds the pieces to the same size, a new size is added as its own item.`, 6000);
                 closeScanner();
                 return;
             }
