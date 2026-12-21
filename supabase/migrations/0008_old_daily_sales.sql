@@ -1,7 +1,8 @@
 -- Old daily sales record (from the shop's handwritten notebook, since the shop opened).
 -- A record only: it is NOT linked to bills, stock, udhaar, expenses or the dashboard.
 -- Run once in the Supabase SQL editor of project "clothing-inventory". Safe to run again
--- (existing dates are left as they are, so later corrections made in the app are kept).
+-- (existing dates are left as they are, so later corrections made in the app are kept,
+-- and the owner-only rules below are applied again).
 create table if not exists public.old_daily_sales (
   sale_date date primary key,
   amount numeric(10,2) check (amount is null or amount >= 0),
@@ -13,13 +14,13 @@ create table if not exists public.old_daily_sales (
 
 alter table public.old_daily_sales enable row level security;
 
--- Staff can read the record; only owners can add, correct or delete days.
+-- Owner only: staff can neither see nor change this record.
 drop policy if exists old_daily_sales_select on public.old_daily_sales;
 drop policy if exists old_daily_sales_insert on public.old_daily_sales;
 drop policy if exists old_daily_sales_update on public.old_daily_sales;
 drop policy if exists old_daily_sales_delete on public.old_daily_sales;
 create policy old_daily_sales_select on public.old_daily_sales for select to authenticated
-  using ((select public.is_staff()));
+  using ((select public.is_owner()));
 create policy old_daily_sales_insert on public.old_daily_sales for insert to authenticated
   with check ((select public.is_owner()));
 create policy old_daily_sales_update on public.old_daily_sales for update to authenticated

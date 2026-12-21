@@ -565,8 +565,8 @@
                 <div class="nav-label">Money</div>
                 <button type="button" class="nav-btn" id="btn-udhaar" onclick="openView('udhaar')"><svg class="ico"><use href="#i-book"/></svg><span>Udhaar</span></button>
                 <button type="button" class="nav-btn" id="btn-expenses" onclick="openView('expenses')"><svg class="ico"><use href="#i-wallet"/></svg><span>Expenses</span></button>
-                <div class="nav-label">Records</div>
-                <button type="button" class="nav-btn" id="btn-oldsales" onclick="openView('oldsales')"><svg class="ico"><use href="#i-book"/></svg><span>Old Sales Record</span></button>
+                <div class="nav-label owner-only">Records</div>
+                <button type="button" class="nav-btn owner-only" id="btn-oldsales" onclick="openView('oldsales')"><svg class="ico"><use href="#i-book"/></svg><span>Old Sales Record</span></button>
                 <div class="nav-label">Settings</div>
                 <button type="button" class="nav-btn" id="btn-backup" onclick="openView('backup')"><svg class="ico"><use href="#i-db"/></svg><span>Backup</span></button>
                 <button type="button" class="nav-btn owner-only" id="btn-staff" onclick="openView('staff')"><svg class="ico"><use href="#i-shield"/></svg><span>Staff</span></button>
@@ -1162,7 +1162,7 @@
 
             <div class="card">
                 <div class="card-head">
-                    <div><h3>Date-wise record</h3><p>One column per month, one row per date. Tap a figure to see or correct it.</p></div>
+                    <div><h3>Date-wise record</h3><p>One column per month, one row per date. Tap a figure to correct it.</p></div>
                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                         <select id="osYear" onchange="renderOldSales()" style="width:auto;"></select>
                         <button type="button" class="btn btn-light btn-sm" onclick="exportOldSalesCSV()"><svg class="ico"><use href="#i-download"/></svg>CSV</button>
@@ -1188,7 +1188,7 @@
                         </table>
                     </div>
                 </div>
-                <form class="card owner-only" onsubmit="saveOldSale(event)" id="osForm">
+                <form class="card" onsubmit="saveOldSale(event)" id="osForm">
                     <div class="card-head"><div><h3>Add or correct a day</h3><p>Saving a date that is already there replaces it</p></div></div>
                     <div class="form-grid" style="grid-template-columns: 1fr 1fr;">
                         <div><label>Date *</label><input type="date" id="osDate" required onchange="fillOldSale()"></div>
@@ -1303,7 +1303,7 @@
                 <button type="button" class="more-item" onclick="openView('customers')"><span class="mi"><svg class="ico"><use href="#i-users"/></svg></span>Customers</button>
                 <button type="button" class="more-item" onclick="openView('purchases')"><span class="mi"><svg class="ico"><use href="#i-truck"/></svg></span>Purchases</button>
                 <button type="button" class="more-item" onclick="openView('expenses')"><span class="mi"><svg class="ico"><use href="#i-wallet"/></svg></span>Expenses</button>
-                <button type="button" class="more-item" onclick="openView('oldsales')"><span class="mi"><svg class="ico"><use href="#i-book"/></svg></span>Old Record</button>
+                <button type="button" class="more-item owner-only" onclick="openView('oldsales')"><span class="mi"><svg class="ico"><use href="#i-book"/></svg></span>Old Record</button>
                 <button type="button" class="more-item" onclick="openView('movements')"><span class="mi"><svg class="ico"><use href="#i-history"/></svg></span>Stock Log</button>
                 <button type="button" class="more-item" onclick="openView('backup')"><span class="mi"><svg class="ico"><use href="#i-db"/></svg></span>Backup</button>
                 <button type="button" class="more-item owner-only" onclick="openView('staff')"><span class="mi"><svg class="ico"><use href="#i-shield"/></svg></span>Staff</button>
@@ -1723,6 +1723,7 @@
         }
 
         async function openView(name) {
+            if (name === 'oldsales' && !document.body.classList.contains('is-owner')) name = 'dash';
             activeView = name;
             const tabs = ['dash', 'pos', 'inventory', 'purchases', 'customers', 'udhaar', 'history', 'movements', 'expenses', 'oldsales', 'backup', 'staff'];
             tabs.forEach(t => {
@@ -1770,7 +1771,7 @@
             movements: 'Every stock change, with who made it.',
             udhaar: 'Credit given on bills and payments received, customer by customer.',
             expenses: 'Record what the shop spends. Totals show on the dashboard.',
-            oldsales: 'Daily sales from the shop notebook since it opened. A record only, not counted anywhere else.',
+            oldsales: 'Daily sales from the shop notebook since it opened. Owner only. A record only, not counted anywhere else.',
             backup: 'Download your data or import stock from a spreadsheet.',
             staff: 'Who can sign in to this store.'
         };
@@ -2048,6 +2049,7 @@
         let oldStatus = 'open';
         const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         async function loadOldSales() {
+            if (!document.body.classList.contains('is-owner')) { oldSales = []; return; }
             const { data, error } = await db.from('old_daily_sales').select('*').order('sale_date').limit(5000);
             if (error) {
                 oldSales = [];
@@ -2079,6 +2081,13 @@
                 document.getElementById('osHead').innerHTML = '';
                 document.getElementById('osFoot').innerHTML = '';
                 body.innerHTML = '<tr><td class="empty" style="text-align:left;">The old sales record is not switched on yet. The owner needs to run <b>0008_old_daily_sales.sql</b> once in the Supabase SQL editor.</td></tr>';
+                document.getElementById('osMonths').innerHTML = '';
+                return;
+            }
+            if (!oldSales.length) {
+                document.getElementById('osHead').innerHTML = '';
+                document.getElementById('osFoot').innerHTML = '';
+                body.innerHTML = '<tr><td class="empty" style="text-align:left;">No notebook figures are loaded yet. Run <b>0008_old_daily_sales.sql</b> once in the Supabase SQL editor, then refresh this page.</td></tr>';
                 document.getElementById('osMonths').innerHTML = '';
                 return;
             }
@@ -2138,11 +2147,6 @@
             document.getElementById('osSaveBtn').lastChild.textContent = r ? 'Update day' : 'Save day';
         }
         function pickOldSale(key) {
-            const r = oldSales.find(x => x.sale_date === key);
-            if (!document.body.classList.contains('is-owner')) {
-                toast(r ? `${osDayText(key)}: ${r.status === 'off' ? 'Off' : r.status === 'blank' ? 'Nothing written' : inr(r.amount)}${r.note ? ' (' + r.note + ')' : ''}` : `${osDayText(key)}: no entry`, 4000);
-                return;
-            }
             document.getElementById('osDate').value = key;
             fillOldSale();
             document.getElementById('osForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
