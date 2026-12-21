@@ -12,7 +12,7 @@
     ['Men', 'Shirt', 'PETER ENGLAND', ['M', 'L', 'XL'], ['WHITE', 'BLUE'], 899], ['Men', 'Jeans', 'LEVIS', ['30', '32', '34'], ['DARK BLUE'], 1799], ['Men', 'T-Shirt', 'US POLO', ['M', 'L', 'XL'], ['BLACK', 'NAVY'], 699],
     ['Men', 'Kurta', 'MANYAVAR', ['M', 'L'], ['CREAM'], 1499], ['Women', 'Kurti', 'BIBA', ['S', 'M', 'L'], ['PINK', 'YELLOW'], 999], ['Women', 'Saree', 'KANCHIPURAM', ['FREE'], ['RED', 'GREEN'], 2499],
     ['Women', 'Leggings', 'GO COLORS', ['M', 'L'], ['BLACK', 'WHITE'], 399], ['Women', 'Top', 'ONLY', ['S', 'M'], ['WHITE'], 799], ['Kids', 'Frock', 'BABYHUG', ['2-3Y', '4-5Y'], ['PINK'], 549],
-    ['Kids', 'Jeans', 'GINI & JONY', ['6-7Y', '8-9Y'], ['BLUE'], 699], ['Kids', 'T-Shirt', 'MINI KLUB', ['4-5Y', '6-7Y'], ['YELLOW', 'RED'], 349]];
+    ['Kids', 'Jeans', 'GINI & JONY', ['6-7Y', '8-9Y'], ['BLUE'], 699], ['Kids', 'T-Shirt', 'MINI KLUB', ['4-5Y', '6-7Y'], ['YELLOW', 'RED'], 349], ['Men', 'Undergarment', 'JOCKEY', ['S', 'M', 'L', 'XL'], ['BLACK'], 299]];
   let bc = 8901000;
   lines.forEach(([cat, type, brand, sizes, colors, price]) => sizes.forEach(size => colors.forEach(color => {
     const id = nextId('items'), stock = Math.floor(rnd() * 14);

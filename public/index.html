@@ -51,6 +51,13 @@
         h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.025em; }
         h3 { font-size: 1.02rem; font-weight: 700; letter-spacing: -.01em; }
         a { color: var(--accent); }
+        .under-alert { margin: 0 0 10px; padding: 10px 12px; border-radius: var(--radius-sm); font-size: .9rem; cursor: pointer;
+            background: color-mix(in srgb, var(--bad) 10%, transparent); color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 30%, transparent); }
+        #underAlert:empty { display: none !important; }
+        .under-alert span { color: var(--text, inherit); opacity: .85; }
+        .list li.under-low b { color: var(--bad); }
+        .tag-under { font-size: .7rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; margin-left: 4px;
+            background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
         .soft-bad { background: color-mix(in srgb, var(--bad) 12%, transparent); }
         .soft-ok { background: color-mix(in srgb, var(--ok) 12%, transparent); }
         .ico { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -645,8 +652,9 @@
             <div class="grid-2 spaced">
                 <section class="card">
                     <div class="card-head">
-                        <div><h3>Low stock <span class="pill" id="lowCount">0</span></h3><p>At or below reorder level</p></div>
+                        <div><h3>Low stock <span class="pill" id="lowCount">0</span></h3><p>At or below reorder level · undergarments below 6 pcs in any size</p></div>
                     </div>
+                    <div class="under-alert owner-only clickable" id="underAlert" onclick="showLowStock()" title="Open these in the Stock list"></div>
                     <ul class="list" id="lowList"></ul>
                 </section>
                 <section class="card">
@@ -1329,10 +1337,10 @@
         };
         // HSN codes for garments (chapter 61 knitted / 62 woven), by item type
         const HSN = { 'Shirt': '6205', 'T-Shirt': '6109', 'Jeans': '6203', 'Trouser': '6203', 'Cargo': '6203', 'Shorts': '6203',
-            'Kurta': '6211', 'Short Kurta': '6211', 'Jacket': '6201', 'Track Pant': '6103', 'Sweatshirt': '6110' };
+            'Kurta': '6211', 'Short Kurta': '6211', 'Jacket': '6201', 'Track Pant': '6103', 'Sweatshirt': '6110', 'Undergarment': '6107' };
         const hsnFor = itemId => HSN[inventory.find(i => i.id === itemId)?.type] || '';
 
-        const TYPES = ['Shirt', 'T-Shirt', 'Jeans', 'Trouser', 'Cargo', 'Kurta', 'Short Kurta', 'Jacket', 'Track Pant', 'Shorts', 'Sweatshirt', 'Other'];
+        const TYPES = ['Shirt', 'T-Shirt', 'Jeans', 'Trouser', 'Cargo', 'Kurta', 'Short Kurta', 'Jacket', 'Track Pant', 'Shorts', 'Sweatshirt', 'Undergarment', 'Other'];
         // Ready-made clothing templates: pick one to fill type, category and the usual size set
         const KID_AGES = ['2-3Y', '4-5Y', '6-7Y', '8-9Y', '10-11Y', '12-13Y'];
         const TEMPLATES = [
@@ -1350,8 +1358,13 @@
             { key: 'kids-shirt', name: 'Kids shirt', type: 'Shirt', category: 'Kids', sizes: KID_AGES, icon: 'shirt' },
             { key: 'kids-tshirt', name: 'Kids T-shirt', type: 'T-Shirt', category: 'Kids', sizes: KID_AGES, icon: 'shirt' },
             { key: 'kurti', name: 'Kurti', type: 'Kurta', category: 'Women', sizes: ['S', 'M', 'L', 'XL', 'XXL'], icon: 'kurta' },
-            { key: 'women-jeans', name: "Women's jeans", type: 'Jeans', category: 'Women', sizes: ['26', '28', '30', '32', '34'], icon: 'pants' }
+            { key: 'women-jeans', name: "Women's jeans", type: 'Jeans', category: 'Women', sizes: ['26', '28', '30', '32', '34'], icon: 'pants' },
+            { key: 'brief', name: 'Undergarment (brief / trunk)', type: 'Undergarment', category: 'Men', sizes: ['S', 'M', 'L', 'XL', 'XXL'], icon: 'shirt' },
+            { key: 'vest', name: 'Vest (banian)', type: 'Undergarment', category: 'Men', sizes: ['80', '85', '90', '95', '100'], icon: 'shirt' }
         ];
+        // Undergarments: alert the owner when any size drops below this many pieces
+        const UNDER_ALERT = 6;
+        const UNDER_WORDS = /\b(undergarments?|underwear|inner ?wear|innerwear|briefs?|trunks?|boxers?|vests?|banians?|baniyan|bra|panty|panties)\b/i;
         const EXPENSE_CATS = ['Rent', 'Electricity', 'Salary', 'Tea & snacks', 'Transport', 'Bags & packing', 'Repairs', 'Advertising', 'Phone & internet', 'Other'];
         const SLOW_DAYS = 90;
 
@@ -1608,6 +1621,12 @@
         document.addEventListener('keydown', e => { if (e.key === 'Escape') { toggleMore(false); if (document.getElementById('doneModal').classList.contains('open')) closeDone(); } });
 
         // Tab Navigation
+        async function showLowStock() {
+            await openView('inventory');
+            document.getElementById('invShow').value = 'low';
+            renderInventory();
+        }
+
         async function openView(name) {
             activeView = name;
             const tabs = ['dash', 'pos', 'inventory', 'purchases', 'customers', 'udhaar', 'history', 'movements', 'expenses', 'backup', 'staff'];
@@ -1640,7 +1659,9 @@
         }
 
         // ================= DASHBOARD ENGINE =================
-        const isLow = i => (i.stock || 0) <= (i.reorder_level ?? 0);
+        const isUnder = i => i.type === 'Undergarment' || UNDER_WORDS.test(`${i.name || ''} ${i.type || ''}`);
+        const isUnderLow = i => isUnder(i) && (i.stock || 0) < UNDER_ALERT;
+        const isLow = i => (i.stock || 0) <= (i.reorder_level ?? 0) || isUnderLow(i);
         const isSlow = i => (i.stock || 0) > 0 && daysSince(i.last_sold_at || i.last_received_at || i.created_at) >= SLOW_DAYS;
 
         const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -1796,10 +1817,16 @@
             document.getElementById('expCatBars').innerHTML = hbarsHTML(catRows, 'f2') ||
                 `<div class="empty">${expensesMissing ? 'Expenses are not switched on yet.' : 'No expenses this month.'}<br><a href="javascript:void(0)" onclick="openView('expenses')">Add an expense</a></div>`;
 
-            const low = inventory.filter(isLow).sort((a, b) => a.stock - b.stock);
+            // Undergarment sizes under UNDER_ALERT pcs go first, then everything else at/below its reorder level
+            const low = inventory.filter(isLow).sort((a, b) => (isUnderLow(b) - isUnderLow(a)) || (a.stock - b.stock));
+            const underLow = low.filter(isUnderLow);
             document.getElementById('lowCount').innerText = low.length;
+            const ua = document.getElementById('underAlert');
+            ua.innerHTML = underLow.length ? `<b>⚠ ${plural(underLow.length, 'undergarment size is', 'undergarment sizes are')} below ${UNDER_ALERT} pcs.</b> <span>${underLow.slice(0, 6).map(i => `${esc(i.name)} ${esc(i.size)} (${i.stock})`).join(', ')}${underLow.length > 6 ? '…' : ''}</span>` : '';
             document.getElementById('lowList').innerHTML = low.length === 0 ? '<li class="muted">Nothing at or below reorder level.</li>' :
-                low.slice(0, 100).map(i => `<li><b>${esc(i.name)} (${esc(i.size)})</b><span>${i.stock} left · reorder at ${i.reorder_level ?? 0}</span></li>`).join('');
+                low.slice(0, 100).map(i => isUnderLow(i)
+                    ? `<li class="under-low"><b>${esc(i.name)} (${esc(i.size)}) <span class="tag-under">Undergarment</span></b><span>${i.stock} left · alert below ${UNDER_ALERT}</span></li>`
+                    : `<li><b>${esc(i.name)} (${esc(i.size)})</b><span>${i.stock} left · reorder at ${i.reorder_level ?? 0}</span></li>`).join('');
 
             const slow = inventory.filter(isSlow).sort((a, b) => b.stock - a.stock);
             document.getElementById('slowCount').innerText = slow.length;
