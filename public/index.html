@@ -2190,6 +2190,14 @@
             return [i.name, i.brand, i.barcode, i.size, i.color].some(v => (v || '').toString().toLowerCase().includes(query));
         }
 
+        // A scanned tag is a whole barcode. When the text is exactly one item's barcode, show only that item,
+        // so scanning SKU-10412 doesn't also list SKU-10412-L, SKU-10412-XL (other sizes) as extra rows.
+        function searchItems(list, query) {
+            if (!query) return list;
+            const exact = list.filter(i => (i.barcode || '').toString().toLowerCase() === query);
+            return exact.length ? exact : list.filter(i => matches(i, query));
+        }
+
         function renderCatalog() {
             const query = (document.getElementById('posSearch')?.value || '').toLowerCase().trim();
             const cat = document.getElementById('posCat')?.value || '';
@@ -2197,7 +2205,7 @@
             if (!container) return;
             container.innerHTML = '';
 
-            const filtered = inventory.filter(i => matches(i, query) && (!cat || i.category === cat)).slice(0, 300);
+            const filtered = searchItems(inventory, query).filter(i => !cat || i.category === cat).slice(0, 300);
 
             if (filtered.length === 0) {
                 container.innerHTML = '<p class="empty" style="grid-column: 1/-1;">No garments found</p>';
@@ -2831,7 +2839,7 @@
                 slow: isSlow,
                 out: i => (i.stock || 0) <= 0
             }[show];
-            const filtered = inventory.filter(i => matches(i, query) && keep(i));
+            const filtered = searchItems(inventory, query).filter(keep);
 
             if (filtered.length === 0) {
                 shownInventory = [];
